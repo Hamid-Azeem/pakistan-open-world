@@ -1,0 +1,22 @@
+# Godot 4+ specific ignores
+.godot/
+*.translation
+
+# Build outputs (APKs are published via GitHub Releases, not committed to git)
+build/
+*.apk
+*.aab
+*.idsig
+
+# Local secret/signing keystores (CI generates or uses secrets)
+android_keys/*.keystore
+android_keys/*.jks
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+__pycache__/
+*.pyc
+.vscode/
+.idea/
+tmp/

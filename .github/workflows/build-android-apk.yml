@@ -1,0 +1,114 @@
+name: Build & Release Android APK
+
+on:
+  push:
+    branches: [ main ]
+    tags: [ 'v*' ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  GODOT_VERSION: "4.4.1"
+  GODOT_TAG: "4.4.1-stable"
+  EXPORT_NAME: "pakistan-open-world"
+
+jobs:
+  build-android-apk:
+    name: Build, Test & Verify Android APK (Godot 4.4.1)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Cache Godot 4.4.1 Engine & Android Export Templates
+        id: cache-godot
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/godot-ci
+            ~/.local/share/godot/export_templates
+          key: godot-${{ env.GODOT_TAG }}-android-v1
+
+      - name: Install Godot 4.4.1 & Android Templates
+        if: steps.cache-godot.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/.cache/godot-ci ~/.local/share/godot/export_templates/${{ env.GODOT_VERSION }}.stable
+          curl -fsSL "https://github.com/godotengine/godot/releases/download/${{ env.GODOT_TAG }}/Godot_v${{ env.GODOT_TAG }}_linux.x86_64.zip" -o /tmp/godot.zip
+          unzip -qo /tmp/godot.zip -d ~/.cache/godot-ci
+          chmod +x ~/.cache/godot-ci/Godot_v${{ env.GODOT_TAG }}_linux.x86_64
+          ln -sf ~/.cache/godot-ci/Godot_v${{ env.GODOT_TAG }}_linux.x86_64 ~/.cache/godot-ci/godot
+          curl -fsSL "https://github.com/godotengine/godot/releases/download/${{ env.GODOT_TAG }}/Godot_v${{ env.GODOT_TAG }}_export_templates.tpz" -o /tmp/templates.tpz
+          unzip -qo /tmp/templates.tpz "templates/android_*" "templates/version.txt" -d /tmp/tpl_tmp
+          mv /tmp/tpl_tmp/templates/* ~/.local/share/godot/export_templates/${{ env.GODOT_VERSION }}.stable/
+          rm -rf /tmp/godot.zip /tmp/templates.tpz /tmp/tpl_tmp
+
+      - name: Configure Android SDK & Signing Keystores
+        run: |
+          mkdir -p ~/.android android_keys ~/.config/godot build
+          if [ ! -f ~/.android/debug.keystore ]; then
+            keytool -genkey -v -keystore ~/.android/debug.keystore \
+              -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass android -keypass android -dname "CN=Android Debug,O=Android,C=US"
+          fi
+          if [ -n "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" ]; then
+            echo "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 -d > android_keys/release.keystore
+          else
+            keytool -genkey -v -keystore android_keys/release.keystore \
+              -alias pakistanopenworld -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass pakopenworld2026 -keypass pakopenworld2026 \
+              -dname "CN=Pakistan Open World,OU=Games,O=PakistanOpenWorld,L=Karachi,ST=Sindh,C=PK"
+          fi
+          # Point Godot editor settings to Ubuntu runner Android SDK & JDK
+          cat > ~/.config/godot/editor_settings-4.tres << EOF
+          [gd_resource type="EditorSettings" format=3]
+
+          [resource]
+          export/android/android_sdk_path = "${ANDROID_HOME}"
+          export/android/java_sdk_path = "${JAVA_HOME}"
+          export/android/debug_keystore = "${HOME}/.android/debug.keystore"
+          export/android/debug_keystore_user = "androiddebugkey"
+          export/android/debug_keystore_pass = "android"
+          EOF
+          # Rewrite keystore paths inside export_presets.cfg for CI workspace
+          sed -i "s|/home/antigravity/.android/debug.keystore|${HOME}/.android/debug.keystore|g" export_presets.cfg
+          sed -i "s|/home/antigravity/pakistan-open-world/android_keys/release.keystore|${GITHUB_WORKSPACE}/android_keys/release.keystore|g" export_presets.cfg
+
+      - name: Import Godot Resources & Run Automated Gameplay Test Suite
+        run: |
+          GODOT=~/.cache/godot-ci/godot
+          $GODOT --headless --import --quit
+          $GODOT --headless -- --autotest
+
+      - name: Export Signed Android APK
+        run: |
+          GODOT=~/.cache/godot-ci/godot
+          $GODOT --headless --export-release "Android" "build/${{ env.EXPORT_NAME }}.apk"
+          ls -lh "build/${{ env.EXPORT_NAME }}.apk"
+
+      - name: Verify APK Signature, Manifest & Bundled Offline Assets
+        run: |
+          bash tools/verify_apk.sh "build/${{ env.EXPORT_NAME }}.apk"
+
+      - name: Upload APK Build Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: pakistan-open-world-android-apk
+          path: build/*.apk
+
+      - name: Attach APK to GitHub Release (on tag)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: build/${{ env.EXPORT_NAME }}.apk
+          generate_release_notes: true

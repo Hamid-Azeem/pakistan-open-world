@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bva2e17y6vdeh"
-path="res://.godot/imported/04_pakistani_npc_dialogue.png-1ce95558dd15ce3a0b0fc41d509527f1.ctex"
+uid="uid://dh4sbtouxpt5g"
+path="res://.godot/imported/03_first_person_interior_driving.png-98e90766ee9178420ccc910a9e4a5394.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://docs/screenshots/04_pakistani_npc_dialogue.png"
-dest_files=["res://.godot/imported/04_pakistani_npc_dialogue.png-1ce95558dd15ce3a0b0fc41d509527f1.ctex"]
+source_file="res://docs/screenshots/03_first_person_interior_driving.png"
+dest_files=["res://.godot/imported/03_first_person_interior_driving.png-98e90766ee9178420ccc910a9e4a5394.ctex"]
 
 [params]
 

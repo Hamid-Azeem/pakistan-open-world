@@ -1,13 +1,19 @@
 class_name GameHUD
 extends CanvasLayer
-## Modern mobile Android gaming HUD with multi-touch Virtual Analog Joystick,
-## context-sensitive On-Foot & Driving buttons, touch camera orbit, live OSM
-## Minimap + Full Map modal, Speedometer, District Banner, and Toast alerts.
+## AAA Mobile Open-World HUD v2.0 with TRUE MULTI-TOUCH POINTER TRACKING:
+## - Independent per-finger touch ID registry (`_active_pointers[finger_id] -> pad_key`)
+##   guaranteeing simultaneous Walk/Run + Camera Orbit + Jump, OR Steer + Gas + Brake + Horn + Camera!
+## - Safe-area notch margins, Left-Handed / Right-Handed mirroring, customizable button scale,
+##   joystick sensitivity, Haptic feedback, and interactive Drag-to-Reposition HUD Editor!
+## - Sleek driving telemetry (Speed KM/H, Gear 1-6/R, RPM bar, Fuel, HP, Camera Mode toggle)
+## - City Loading Screen overlay, Inventory trigger, Live OSM Minimap & Full Map!
 
 signal interact_pressed()
 signal vehicle_toggle_pressed()
 signal horn_pressed()
 signal headlights_pressed()
+signal camera_cycle_pressed()
+signal inventory_pressed()
 signal missions_pressed()
 signal pause_pressed()
 signal switch_char_pressed()
@@ -21,8 +27,11 @@ var _root: Control
 var minimap: MinimapControl
 var full_map_panel: PanelContainer
 var full_map_view: MinimapControl
+var loading_overlay: ColorRect
+var lbl_loading_title: Label
+var lbl_loading_tip: Label
 
-# Top HUD elements
+# Top AAA HUD elements
 var lbl_district: Label
 var lbl_city_meta: Label
 var lbl_money: Label
@@ -32,24 +41,12 @@ var lbl_mission_title: Label
 var lbl_mission_obj: Label
 var lbl_mission_meta: Label
 
-# Context action buttons
-var on_foot_controls: Control
-var driving_controls: Control
-var btn_interact: Button
-var btn_enter_veh: Button
-var btn_sprint: Button
-var btn_jump: Button
-
-# Driving buttons & gauges
-var btn_steer_l: Button
-var btn_steer_r: Button
-var btn_gas: Button
-var btn_brake: Button
-var btn_horn: Button
-var btn_lights: Button
-var btn_exit_veh: Button
-var lbl_speed: Label
+# Driving telemetry cluster
+var dash_panel: PanelContainer
 var lbl_veh_name: Label
+var lbl_speed: Label
+var lbl_gear: Label
+var bar_rpm: ProgressBar
 var bar_fuel: ProgressBar
 var bar_veh_hp: ProgressBar
 
@@ -59,23 +56,34 @@ var lbl_toast_title: Label
 var lbl_toast_sub: Label
 var _toast_timer: float = 0.0
 
-# Virtual joystick state (supports multi-touch cleanly on Android!)
-var _joy_visual: Control
-var _joy_center := Vector2(130.0, 560.0)
-var _joy_radius := 72.0
-var _joy_knob := Vector2.ZERO
-var _joy_touch_id: int = -1
-var _cam_touch_id: int = -1
-var _mouse_orbiting: bool = false
+# Custom HUD layout editor bar
+var edit_layout_bar: PanelContainer
+var is_editing_layout: bool = false
+var _drag_edit_key: String = ""
 
-# Driving hold states
+# TRUE MULTI-TOUCH PAD SYSTEM (drawn in _touch_layer with independent finger ID tracking!)
+var _touch_layer: Control
+var _pads: Dictionary = {}            # key -> {rect: Rect2, label: String, color: Color, visible: bool, pressed: bool, is_toggle: bool, active: bool}
+var _active_pointers: Dictionary = {} # touch_index (int) -> action_key ("joy" | "cam" | pad_key)
+
+# Analog joystick state
+var _joy_center := Vector2(138.0, 565.0)
+var _joy_radius := 74.0
+var _joy_knob := Vector2.ZERO
+var _joy_active: bool = false
+
+# Public hold states (also readable/writable by automated tests!)
 var _hold_gas: bool = false
 var _hold_rev: bool = false
 var _hold_left: bool = false
 var _hold_right: bool = false
 var _sprint_toggled: bool = false
-
+var _mouse_orbiting: bool = false
 var _modal_open: bool = false
+
+var _interact_label: String = ""
+var _vehicle_label: String = ""
+var _cam_badge: String = "3RD"
 
 
 func _ready() -> void:
@@ -86,18 +94,24 @@ func _ready() -> void:
 	_root.mouse_filter = Control.MOUSE_FILTER_PASS
 	add_child(_root)
 
+	_build_touch_layer()
 	_build_top_bar()
 	_build_minimap()
-	_build_touch_controls()
+	_build_driving_dash()
 	_build_toast()
 	_build_full_map_overlay()
+	_build_layout_editor_bar()
+	_build_loading_overlay()
 
 	GameState.money_changed.connect(_on_money_changed)
 	GameState.health_changed.connect(_on_health_changed)
 	GameState.toast_requested.connect(show_toast)
-	GameState.settings_changed.connect(_refresh_control_layout)
+	GameState.settings_changed.connect(_rebuild_pad_geometry)
+	get_viewport().size_changed.connect(_rebuild_pad_geometry)
+
 	_on_money_changed(GameState.money_pkr)
 	_on_health_changed(GameState.health, GameState.stamina)
+	_rebuild_pad_geometry()
 
 
 func setup(p_player: PlayerController, p_city: CityManager, p_missions: MissionManager) -> void:
@@ -110,86 +124,132 @@ func setup(p_player: PlayerController, p_city: CityManager, p_missions: MissionM
 	full_map_view.mission_manager = mission_manager
 	city_manager.district_changed.connect(_on_district_changed)
 	mission_manager.mission_updated.connect(_on_mission_updated)
-	_refresh_control_layout()
+	player.camera_mode_changed.connect(func(lbl: String):
+		_cam_badge = "1ST" if lbl.begins_with("1st") else ("HOOD" if lbl.begins_with("Hood") else "3RD")
+		_rebuild_pad_geometry()
+	)
+	_rebuild_pad_geometry()
 
 
 func set_modal_open(open: bool) -> void:
 	_modal_open = open
 	if open:
-		_reset_touch_inputs()
+		_reset_all_touches()
 
 
-func _reset_touch_inputs() -> void:
-	_joy_touch_id = -1
-	_cam_touch_id = -1
+func show_loading_screen(city_id: String, show: bool) -> void:
+	if loading_overlay == null:
+		return
+	loading_overlay.visible = show
+	if show:
+		var cname := "KARACHI (کراچی)" if city_id == "karachi" else "ISLAMABAD (اسلام آباد)"
+		lbl_loading_title.text = "LOADING %s..." % cname
+		lbl_loading_tip.text = (
+			"Tip: Tap CAM anytime to switch to First-Person Interior Dashboard view!"
+			if city_id == "karachi"
+			else "Tip: Drive up Margalla Road to Daman-e-Koh for panoramic views of Faisal Mosque & Blue Area!"
+		)
+
+
+func start_layout_customization() -> void:
+	is_editing_layout = true
+	edit_layout_bar.visible = true
+	set_modal_open(false)
+	_rebuild_pad_geometry()
+
+
+func _stop_layout_customization() -> void:
+	is_editing_layout = false
+	_drag_edit_key = ""
+	edit_layout_bar.visible = false
+	GameState.save_game()
+	_rebuild_pad_geometry()
+
+
+func _reset_all_touches() -> void:
+	_active_pointers.clear()
+	_joy_active = false
 	_joy_knob = Vector2.ZERO
 	_hold_gas = false
 	_hold_rev = false
 	_hold_left = false
 	_hold_right = false
+	for k in _pads:
+		_pads[k]["pressed"] = false
 	if player:
 		player.touch_move_vec = Vector2.ZERO
 		if player.is_driving():
 			player.current_vehicle.touch_throttle = 0.0
 			player.current_vehicle.touch_steer = 0.0
-	if _joy_visual:
-		_joy_visual.queue_redraw()
+	if _touch_layer:
+		_touch_layer.queue_redraw()
+
+
+func _safe_pad() -> Vector2:
+	var vp := get_viewport().get_visible_rect().size
+	var sa := DisplayServer.get_display_safe_area()
+	var left_pad := maxf(14.0, float(sa.position.x) * 0.4)
+	var top_pad := maxf(12.0, float(sa.position.y) * 0.4)
+	if vp.x < 100.0:
+		return Vector2(14.0, 12.0)
+	return Vector2(minf(46.0, left_pad), minf(34.0, top_pad))
+
+
+func _build_touch_layer() -> void:
+	_touch_layer = Control.new()
+	_touch_layer.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_touch_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_touch_layer.draw.connect(_draw_multi_touch_pads)
+	_root.add_child(_touch_layer)
 
 
 func _build_minimap() -> void:
 	minimap = MinimapControl.new()
-	minimap.position = Vector2(18, 18)
-	minimap.size = Vector2(186, 186)
+	minimap.position = Vector2(18, 16)
+	minimap.size = Vector2(176, 176)
 	minimap.minimap_tapped.connect(toggle_full_map)
 	_root.add_child(minimap)
 
 	var hint := Label.new()
-	hint.text = "MAP"
-	hint.position = Vector2(24, 184)
-	hint.add_theme_font_size_override("font_size", 11)
+	hint.text = "TAP MAP"
+	hint.position = Vector2(24, 172)
+	hint.add_theme_font_size_override("font_size", 10)
 	hint.add_theme_color_override("font_color", Color(1.0, 0.88, 0.42))
 	_root.add_child(hint)
 
 
 func _build_top_bar() -> void:
-	# Center District & Economy Pill
 	var top_center := PanelContainer.new()
-	top_center.anchor_left = 0.5
-	top_center.anchor_right = 0.5
-	top_center.offset_left = -225
-	top_center.offset_right = 225
-	top_center.offset_top = 14
-	top_center.offset_bottom = 96
+	top_center.anchor_left = 0.5; top_center.anchor_right = 0.5
+	top_center.offset_left = -220; top_center.offset_right = 220
+	top_center.offset_top = 12; top_center.offset_bottom = 90
 	_root.add_child(top_center)
 
 	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 3)
+	vb.add_theme_constant_override("separation", 2)
 	top_center.add_child(vb)
 
-	var row1 := HBoxContainer.new()
-	row1.alignment = BoxContainer.ALIGNMENT_CENTER
-	vb.add_child(row1)
-
 	lbl_district = Label.new()
-	lbl_district.text = "CLIFTON — KARACHI"
-	lbl_district.add_theme_font_size_override("font_size", 16)
+	lbl_district.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lbl_district.text = "CLIFTON • KARACHI"
+	lbl_district.add_theme_font_size_override("font_size", 15)
 	lbl_district.add_theme_color_override("font_color", Color(1.0, 0.90, 0.42))
-	row1.add_child(lbl_district)
+	vb.add_child(lbl_district)
 
 	var row2 := HBoxContainer.new()
 	row2.alignment = BoxContainer.ALIGNMENT_CENTER
-	row2.add_theme_constant_override("separation", 14)
+	row2.add_theme_constant_override("separation", 12)
 	vb.add_child(row2)
 
 	lbl_city_meta = Label.new()
 	lbl_city_meta.text = "10:30 AM • Clear • Muqu"
-	lbl_city_meta.add_theme_font_size_override("font_size", 13)
+	lbl_city_meta.add_theme_font_size_override("font_size", 12)
 	row2.add_child(lbl_city_meta)
 
 	lbl_money = Label.new()
-	lbl_money.text = "Rs. 2,500"
-	lbl_money.add_theme_font_size_override("font_size", 14)
-	lbl_money.add_theme_color_override("font_color", Color(0.32, 0.95, 0.52))
+	lbl_money.text = "Rs. 3,500"
+	lbl_money.add_theme_font_size_override("font_size", 13)
+	lbl_money.add_theme_color_override("font_color", Color(0.32, 0.96, 0.54))
 	row2.add_child(lbl_money)
 
 	var bars := HBoxContainer.new()
@@ -198,50 +258,40 @@ func _build_top_bar() -> void:
 	vb.add_child(bars)
 
 	bar_health = ProgressBar.new()
-	bar_health.custom_minimum_size = Vector2(150, 10)
-	bar_health.show_percentage = false
-	bar_health.value = 100.0
-	bar_health.modulate = Color(0.24, 0.88, 0.44)
+	bar_health.custom_minimum_size = Vector2(148, 9); bar_health.show_percentage = false
+	bar_health.value = 100.0; bar_health.modulate = Color(0.24, 0.90, 0.46)
 	bars.add_child(bar_health)
 
 	bar_stamina = ProgressBar.new()
-	bar_stamina.custom_minimum_size = Vector2(150, 10)
-	bar_stamina.show_percentage = false
-	bar_stamina.value = 100.0
-	bar_stamina.modulate = Color(0.26, 0.78, 0.98)
+	bar_stamina.custom_minimum_size = Vector2(148, 9); bar_stamina.show_percentage = false
+	bar_stamina.value = 100.0; bar_stamina.modulate = Color(0.26, 0.78, 0.98)
 	bars.add_child(bar_stamina)
 
-	# Top-Right Utility Buttons + Mission Objective Card
+	# Top-Right Compact Utility Ribbon + Mission Card
 	var tr_box := VBoxContainer.new()
-	tr_box.anchor_left = 1.0
-	tr_box.anchor_right = 1.0
-	tr_box.offset_left = -310
-	tr_box.offset_right = -16
-	tr_box.offset_top = 14
-	tr_box.offset_bottom = 190
+	tr_box.anchor_left = 1.0; tr_box.anchor_right = 1.0
+	tr_box.offset_left = -335; tr_box.offset_right = -16
+	tr_box.offset_top = 12; tr_box.offset_bottom = 185
 	tr_box.add_theme_constant_override("separation", 6)
 	_root.add_child(tr_box)
 
 	var top_btns := HBoxContainer.new()
 	top_btns.alignment = BoxContainer.ALIGNMENT_END
-	top_btns.add_theme_constant_override("separation", 6)
+	top_btns.add_theme_constant_override("separation", 5)
 	tr_box.add_child(top_btns)
 
-	var b_miss := Button.new()
-	b_miss.text = "Missions"
-	b_miss.pressed.connect(func(): AudioManager.play_sfx("ui_click"); missions_pressed.emit())
-	top_btns.add_child(b_miss)
-
-	var b_sw := Button.new()
-	b_sw.text = "Muqu/Cuto"
-	b_sw.pressed.connect(func(): AudioManager.play_sfx("ui_click"); switch_char_pressed.emit())
-	top_btns.add_child(b_sw)
-
-	var b_pause := Button.new()
-	b_pause.text = "☰"
-	b_pause.custom_minimum_size = Vector2(46, 36)
-	b_pause.pressed.connect(func(): AudioManager.play_sfx("ui_click"); pause_pressed.emit())
-	top_btns.add_child(b_pause)
+	for pair in [
+		["Bag", func(): inventory_pressed.emit()],
+		["Missions", func(): missions_pressed.emit()],
+		["Muqu/Cuto", func(): switch_char_pressed.emit()],
+		["☰", func(): pause_pressed.emit()],
+	]:
+		var b := Button.new()
+		b.text = str(pair[0])
+		b.add_theme_font_size_override("font_size", 13)
+		var cb: Callable = pair[1]
+		b.pressed.connect(func(): AudioManager.play_sfx("ui_click"); GameState.trigger_haptic(12); cb.call())
+		top_btns.add_child(b)
 
 	var mission_card := PanelContainer.new()
 	tr_box.add_child(mission_card)
@@ -251,203 +301,83 @@ func _build_top_bar() -> void:
 
 	lbl_mission_title = Label.new()
 	lbl_mission_title.text = "Free Roam"
-	lbl_mission_title.add_theme_font_size_override("font_size", 14)
+	lbl_mission_title.add_theme_font_size_override("font_size", 13)
 	lbl_mission_title.add_theme_color_override("font_color", Color(1.0, 0.86, 0.32))
 	mvb.add_child(lbl_mission_title)
 
 	lbl_mission_obj = Label.new()
 	lbl_mission_obj.text = "Explore Karachi & Islamabad!"
 	lbl_mission_obj.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	lbl_mission_obj.add_theme_font_size_override("font_size", 12)
+	lbl_mission_obj.add_theme_font_size_override("font_size", 11)
 	mvb.add_child(lbl_mission_obj)
 
 	lbl_mission_meta = Label.new()
-	lbl_mission_meta.text = ""
-	lbl_mission_meta.add_theme_font_size_override("font_size", 12)
+	lbl_mission_meta.add_theme_font_size_override("font_size", 11)
 	lbl_mission_meta.add_theme_color_override("font_color", Color(0.42, 0.94, 0.62))
 	mvb.add_child(lbl_mission_meta)
 
 
-func _build_touch_controls() -> void:
-	# Left Virtual Analog Joystick Visual
-	_joy_visual = Control.new()
-	_joy_visual.anchor_top = 1.0
-	_joy_visual.anchor_bottom = 1.0
-	_joy_visual.offset_left = 30
-	_joy_visual.offset_top = -220
-	_joy_visual.offset_right = 230
-	_joy_visual.offset_bottom = -20
-	_joy_visual.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_joy_visual.draw.connect(_draw_joystick)
-	_root.add_child(_joy_visual)
-
-	# On-foot action cluster (bottom-right)
-	on_foot_controls = Control.new()
-	on_foot_controls.set_anchors_preset(Control.PRESET_FULL_RECT)
-	on_foot_controls.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_root.add_child(on_foot_controls)
-
-	btn_jump = _make_action_btn("JUMP", Vector2(-110, -110), Vector2(88, 72))
-	btn_jump.pressed.connect(func(): if player: player.trigger_jump())
-	on_foot_controls.add_child(btn_jump)
-
-	btn_sprint = _make_action_btn("RUN", Vector2(-210, -104), Vector2(86, 62))
-	btn_sprint.toggle_mode = true
-	btn_sprint.toggled.connect(func(on): _sprint_toggled = on; if player: player.touch_sprint = on)
-	on_foot_controls.add_child(btn_sprint)
-
-	btn_interact = _make_action_btn("TALK / USE", Vector2(-235, -190), Vector2(212, 56))
-	btn_interact.visible = false
-	btn_interact.pressed.connect(func(): AudioManager.play_sfx("ui_click"); interact_pressed.emit())
-	on_foot_controls.add_child(btn_interact)
-
-	btn_enter_veh = _make_action_btn("ENTER VEHICLE", Vector2(-235, -256), Vector2(212, 56))
-	btn_enter_veh.visible = false
-	btn_enter_veh.pressed.connect(func(): AudioManager.play_sfx("ui_click"); vehicle_toggle_pressed.emit())
-	on_foot_controls.add_child(btn_enter_veh)
-
-	# Driving controls cluster (hidden until seated in a vehicle!)
-	driving_controls = Control.new()
-	driving_controls.set_anchors_preset(Control.PRESET_FULL_RECT)
-	driving_controls.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	driving_controls.visible = false
-	_root.add_child(driving_controls)
-
-	# Left/Right Steering buttons (bottom-left)
-	btn_steer_l = Button.new()
-	btn_steer_l.text = "◀"
-	btn_steer_l.anchor_top = 1.0
-	btn_steer_l.anchor_bottom = 1.0
-	btn_steer_l.offset_left = 28
-	btn_steer_l.offset_top = -126
-	btn_steer_l.offset_right = 122
-	btn_steer_l.offset_bottom = -32
-	btn_steer_l.add_theme_font_size_override("font_size", 28)
-	btn_steer_l.button_down.connect(func(): _hold_left = true)
-	btn_steer_l.button_up.connect(func(): _hold_left = false)
-	driving_controls.add_child(btn_steer_l)
-
-	btn_steer_r = Button.new()
-	btn_steer_r.text = "▶"
-	btn_steer_r.anchor_top = 1.0
-	btn_steer_r.anchor_bottom = 1.0
-	btn_steer_r.offset_left = 138
-	btn_steer_r.offset_top = -126
-	btn_steer_r.offset_right = 232
-	btn_steer_r.offset_bottom = -32
-	btn_steer_r.add_theme_font_size_override("font_size", 28)
-	btn_steer_r.button_down.connect(func(): _hold_right = true)
-	btn_steer_r.button_up.connect(func(): _hold_right = false)
-	driving_controls.add_child(btn_steer_r)
-
-	# Gas & Brake/Reverse (bottom-right)
-	btn_gas = _make_action_btn("GAS", Vector2(-114, -152), Vector2(92, 120))
-	btn_gas.button_down.connect(func(): _hold_gas = true)
-	btn_gas.button_up.connect(func(): _hold_gas = false)
-	driving_controls.add_child(btn_gas)
-
-	btn_brake = _make_action_btn("BRAKE\nREV", Vector2(-218, -124), Vector2(92, 92))
-	btn_brake.button_down.connect(func(): _hold_rev = true)
-	btn_brake.button_up.connect(func(): _hold_rev = false)
-	driving_controls.add_child(btn_brake)
-
-	btn_horn = _make_action_btn("HORN", Vector2(-318, -104), Vector2(88, 66))
-	btn_horn.pressed.connect(func(): horn_pressed.emit())
-	driving_controls.add_child(btn_horn)
-
-	btn_lights = _make_action_btn("LIGHTS", Vector2(-218, -190), Vector2(92, 52))
-	btn_lights.pressed.connect(func(): headlights_pressed.emit())
-	driving_controls.add_child(btn_lights)
-
-	btn_exit_veh = _make_action_btn("EXIT", Vector2(-114, -214), Vector2(92, 52))
-	btn_exit_veh.pressed.connect(func(): AudioManager.play_sfx("ui_click"); vehicle_toggle_pressed.emit())
-	driving_controls.add_child(btn_exit_veh)
-
-	# Vehicle Speedometer & Fuel/HP Panel (bottom-center)
-	var dash := PanelContainer.new()
-	dash.anchor_left = 0.5
-	dash.anchor_right = 0.5
-	dash.anchor_top = 1.0
-	dash.anchor_bottom = 1.0
-	dash.offset_left = -145
-	dash.offset_right = 145
-	dash.offset_top = -104
-	dash.offset_bottom = -16
-	driving_controls.add_child(dash)
+func _build_driving_dash() -> void:
+	dash_panel = PanelContainer.new()
+	dash_panel.anchor_left = 0.5; dash_panel.anchor_right = 0.5
+	dash_panel.anchor_top = 1.0; dash_panel.anchor_bottom = 1.0
+	dash_panel.offset_left = -168; dash_panel.offset_right = 168
+	dash_panel.offset_top = -114; dash_panel.offset_bottom = -14
+	dash_panel.visible = false
+	dash_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(dash_panel)
 
 	var dvb := VBoxContainer.new()
 	dvb.add_theme_constant_override("separation", 3)
-	dash.add_child(dvb)
+	dash_panel.add_child(dvb)
 
 	var dr1 := HBoxContainer.new()
 	dr1.alignment = BoxContainer.ALIGNMENT_CENTER
-	dr1.add_theme_constant_override("separation", 12)
+	dr1.add_theme_constant_override("separation", 10)
 	dvb.add_child(dr1)
 
 	lbl_veh_name = Label.new()
 	lbl_veh_name.text = "Toyota Corolla"
-	lbl_veh_name.add_theme_font_size_override("font_size", 14)
+	lbl_veh_name.add_theme_font_size_override("font_size", 13)
 	lbl_veh_name.add_theme_color_override("font_color", Color(1.0, 0.88, 0.36))
 	dr1.add_child(lbl_veh_name)
 
 	lbl_speed = Label.new()
 	lbl_speed.text = "0 KM/H"
-	lbl_speed.add_theme_font_size_override("font_size", 17)
+	lbl_speed.add_theme_font_size_override("font_size", 18)
 	lbl_speed.add_theme_color_override("font_color", Color(0.28, 0.96, 0.86))
 	dr1.add_child(lbl_speed)
+
+	lbl_gear = Label.new()
+	lbl_gear.text = "[G1]"
+	lbl_gear.add_theme_font_size_override("font_size", 14)
+	lbl_gear.add_theme_color_override("font_color", Color(1.0, 0.72, 0.24))
+	dr1.add_child(lbl_gear)
+
+	bar_rpm = ProgressBar.new()
+	bar_rpm.custom_minimum_size = Vector2(280, 8); bar_rpm.show_percentage = false
+	bar_rpm.value = 15.0; bar_rpm.modulate = Color(0.98, 0.42, 0.16)
+	dvb.add_child(bar_rpm)
 
 	var dr2 := HBoxContainer.new()
 	dr2.alignment = BoxContainer.ALIGNMENT_CENTER
 	dr2.add_theme_constant_override("separation", 8)
 	dvb.add_child(dr2)
 
-	var fl := Label.new()
-	fl.text = "FUEL"
-	fl.add_theme_font_size_override("font_size", 11)
-	dr2.add_child(fl)
+	var fl := Label.new(); fl.text = "FUEL"; fl.add_theme_font_size_override("font_size", 10); dr2.add_child(fl)
+	bar_fuel = ProgressBar.new(); bar_fuel.custom_minimum_size = Vector2(96, 9); bar_fuel.show_percentage = false
+	bar_fuel.value = 100.0; bar_fuel.modulate = Color(0.98, 0.72, 0.16); dr2.add_child(bar_fuel)
 
-	bar_fuel = ProgressBar.new()
-	bar_fuel.custom_minimum_size = Vector2(92, 11)
-	bar_fuel.show_percentage = false
-	bar_fuel.value = 100.0
-	bar_fuel.modulate = Color(0.98, 0.72, 0.16)
-	dr2.add_child(bar_fuel)
-
-	var hl := Label.new()
-	hl.text = "HP"
-	hl.add_theme_font_size_override("font_size", 11)
-	dr2.add_child(hl)
-
-	bar_veh_hp = ProgressBar.new()
-	bar_veh_hp.custom_minimum_size = Vector2(78, 11)
-	bar_veh_hp.show_percentage = false
-	bar_veh_hp.value = 100.0
-	bar_veh_hp.modulate = Color(0.24, 0.90, 0.44)
-	dr2.add_child(bar_veh_hp)
-
-
-func _make_action_btn(label: String, br_offset: Vector2, sz: Vector2) -> Button:
-	var b := Button.new()
-	b.text = label
-	b.anchor_left = 1.0
-	b.anchor_right = 1.0
-	b.anchor_top = 1.0
-	b.anchor_bottom = 1.0
-	b.offset_left = br_offset.x
-	b.offset_top = br_offset.y
-	b.offset_right = br_offset.x + sz.x
-	b.offset_bottom = br_offset.y + sz.y
-	return b
+	var hl := Label.new(); hl.text = "HP"; hl.add_theme_font_size_override("font_size", 10); dr2.add_child(hl)
+	bar_veh_hp = ProgressBar.new(); bar_veh_hp.custom_minimum_size = Vector2(86, 9); bar_veh_hp.show_percentage = false
+	bar_veh_hp.value = 100.0; bar_veh_hp.modulate = Color(0.24, 0.90, 0.44); dr2.add_child(bar_veh_hp)
 
 
 func _build_toast() -> void:
 	toast_panel = PanelContainer.new()
-	toast_panel.anchor_left = 0.5
-	toast_panel.anchor_right = 0.5
-	toast_panel.offset_left = -250
-	toast_panel.offset_right = 250
-	toast_panel.offset_top = 116
-	toast_panel.offset_bottom = 178
+	toast_panel.anchor_left = 0.5; toast_panel.anchor_right = 0.5
+	toast_panel.offset_left = -250; toast_panel.offset_right = 250
+	toast_panel.offset_top = 102; toast_panel.offset_bottom = 162
 	toast_panel.visible = false
 	toast_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_root.add_child(toast_panel)
@@ -458,23 +388,21 @@ func _build_toast() -> void:
 
 	lbl_toast_title = Label.new()
 	lbl_toast_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	lbl_toast_title.add_theme_font_size_override("font_size", 16)
+	lbl_toast_title.add_theme_font_size_override("font_size", 15)
 	vb.add_child(lbl_toast_title)
 
 	lbl_toast_sub = Label.new()
 	lbl_toast_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	lbl_toast_sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	lbl_toast_sub.add_theme_font_size_override("font_size", 13)
+	lbl_toast_sub.add_theme_font_size_override("font_size", 12)
 	vb.add_child(lbl_toast_sub)
 
 
 func _build_full_map_overlay() -> void:
 	full_map_panel = PanelContainer.new()
 	full_map_panel.set_anchors_preset(Control.PRESET_FULL_RECT)
-	full_map_panel.offset_left = 48
-	full_map_panel.offset_top = 34
-	full_map_panel.offset_right = -48
-	full_map_panel.offset_bottom = -34
+	full_map_panel.offset_left = 42; full_map_panel.offset_top = 28
+	full_map_panel.offset_right = -42; full_map_panel.offset_bottom = -28
 	full_map_panel.visible = false
 	_root.add_child(full_map_panel)
 
@@ -486,7 +414,7 @@ func _build_full_map_overlay() -> void:
 	vb.add_child(hdr)
 
 	var title := Label.new()
-	title.text = "CITY MAP — Tap anywhere to set GPS Waypoint • Yellow=Landmarks  Green=Fuel  Orange=Food"
+	title.text = "INTERACTIVE CITY MAP — Tap anywhere to set A* GPS Route • Yellow=Landmarks  Green=Fuel  Orange=Food"
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title.add_theme_color_override("font_color", Color(1.0, 0.90, 0.42))
 	hdr.add_child(title)
@@ -506,11 +434,324 @@ func _build_full_map_overlay() -> void:
 	)
 	vb.add_child(full_map_view)
 
-	# Quick Fast-Travel strip to major city landmarks!
 	var ft_row := HBoxContainer.new()
 	ft_row.name = "FastTravelRow"
 	ft_row.add_theme_constant_override("separation", 6)
 	vb.add_child(ft_row)
+
+
+func _build_layout_editor_bar() -> void:
+	edit_layout_bar = PanelContainer.new()
+	edit_layout_bar.anchor_left = 0.5; edit_layout_bar.anchor_right = 0.5
+	edit_layout_bar.offset_left = -260; edit_layout_bar.offset_right = 260
+	edit_layout_bar.offset_top = 104; edit_layout_bar.offset_bottom = 160
+	edit_layout_bar.visible = false
+	_root.add_child(edit_layout_bar)
+
+	var hb := HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 10)
+	edit_layout_bar.add_child(hb)
+
+	var lbl := Label.new()
+	lbl.text = "DRAG ANY BUTTON PAD TO REPOSITION"
+	lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	lbl.add_theme_color_override("font_color", Color(1.0, 0.88, 0.34))
+	hb.add_child(lbl)
+
+	var b_rst := Button.new()
+	b_rst.text = "Reset"
+	b_rst.pressed.connect(func():
+		GameState.settings["custom_button_offsets"] = {}
+		_rebuild_pad_geometry()
+	)
+	hb.add_child(b_rst)
+
+	var b_done := Button.new()
+	b_done.text = "Save Layout"
+	b_done.pressed.connect(_stop_layout_customization)
+	hb.add_child(b_done)
+
+
+func _build_loading_overlay() -> void:
+	loading_overlay = ColorRect.new()
+	loading_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	loading_overlay.color = Color(0.03, 0.08, 0.06, 0.96)
+	loading_overlay.visible = false
+	_root.add_child(loading_overlay)
+
+	var vb := VBoxContainer.new()
+	vb.anchor_left = 0.5; vb.anchor_right = 0.5; vb.anchor_top = 0.5; vb.anchor_bottom = 0.5
+	vb.offset_left = -300; vb.offset_right = 300; vb.offset_top = -60; vb.offset_bottom = 60
+	vb.alignment = BoxContainer.ALIGNMENT_CENTER
+	loading_overlay.add_child(vb)
+
+	lbl_loading_title = Label.new()
+	lbl_loading_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lbl_loading_title.add_theme_font_size_override("font_size", 26)
+	lbl_loading_title.add_theme_color_override("font_color", Color(1.0, 0.88, 0.34))
+	vb.add_child(lbl_loading_title)
+
+	lbl_loading_tip = Label.new()
+	lbl_loading_tip.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lbl_loading_tip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	lbl_loading_tip.add_theme_font_size_override("font_size", 14)
+	vb.add_child(lbl_loading_tip)
+
+
+func _rebuild_pad_geometry() -> void:
+	var vp := get_viewport().get_visible_rect().size
+	if vp.x < 100.0:
+		vp = Vector2(1280.0, 720.0)
+	var sp := _safe_pad()
+	var sc := clampf(float(GameState.settings.get("button_scale", 1.0)), 0.8, 1.35)
+	var left_hand := bool(GameState.settings.get("left_handed", false))
+	var driving := (player != null and player.is_driving())
+	var use_joy_drive := (str(GameState.settings.get("steering_mode", "buttons")) == "joystick")
+	var custom: Dictionary = GameState.settings.get("custom_button_offsets", {})
+
+	_joy_radius = 70.0 * sc
+	var joy_x := (vp.x - sp.x - 115.0 * sc) if left_hand else (sp.x + 115.0 * sc)
+	_joy_center = Vector2(joy_x, vp.y - sp.y - 110.0 * sc)
+
+	# Helper to anchor a pad on the action side (Right for right-handed, Left for left-handed!)
+	var make_rect := func(key: String, from_action_edge_x: float, from_bot_y: float, w: float, h: float, on_move_side: bool = false) -> Rect2:
+		var sw := w * sc
+		var sh := h * sc
+		var use_left := (left_hand and not on_move_side) or (not left_hand and on_move_side)
+		var x := (sp.x + from_action_edge_x * sc) if use_left else (vp.x - sp.x - from_action_edge_x * sc - sw)
+		var y := vp.y - sp.y - from_bot_y * sc - sh
+		if custom.has(key) and custom[key] is Array and custom[key].size() == 2:
+			x += float(custom[key][0])
+			y += float(custom[key][1])
+		return Rect2(x, y, sw, sh)
+
+	_pads = {
+		"jump": {"rect": make_rect.call("jump", 18.0, 22.0, 86.0, 72.0), "label": "JUMP", "color": Color(0.08, 0.42, 0.26), "visible": not driving},
+		"sprint": {"rect": make_rect.call("sprint", 116.0, 22.0, 84.0, 62.0), "label": "RUN", "color": Color(0.10, 0.36, 0.48), "visible": not driving, "active": _sprint_toggled},
+		"cam": {"rect": make_rect.call("cam", 212.0, 22.0, 74.0, 54.0), "label": "CAM\n" + _cam_badge, "color": Color(0.18, 0.28, 0.38), "visible": true},
+		"interact": {"rect": make_rect.call("interact", 18.0, 108.0, 206.0, 52.0), "label": _interact_label, "color": Color(0.76, 0.46, 0.10), "visible": (_interact_label != "" or is_editing_layout)},
+		"enter_veh": {"rect": make_rect.call("enter_veh", 18.0, 170.0, 206.0, 52.0), "label": _vehicle_label, "color": Color(0.12, 0.50, 0.34), "visible": (not driving and (_vehicle_label != "" or is_editing_layout))},
+
+		# Driving multi-touch pads
+		"steer_l": {"rect": make_rect.call("steer_l", 18.0, 26.0, 94.0, 88.0, true), "label": "◀", "color": Color(0.08, 0.38, 0.24), "visible": driving and not use_joy_drive},
+		"steer_r": {"rect": make_rect.call("steer_r", 124.0, 26.0, 94.0, 88.0, true), "label": "▶", "color": Color(0.08, 0.38, 0.24), "visible": driving and not use_joy_drive},
+		"gas": {"rect": make_rect.call("gas", 18.0, 22.0, 92.0, 118.0), "label": "GAS", "color": Color(0.08, 0.48, 0.26), "visible": driving},
+		"brake": {"rect": make_rect.call("brake", 120.0, 22.0, 88.0, 88.0), "label": "BRAKE\nREV", "color": Color(0.62, 0.16, 0.16), "visible": driving},
+		"horn": {"rect": make_rect.call("horn", 218.0, 86.0, 74.0, 56.0), "label": "HORN", "color": Color(0.68, 0.48, 0.10), "visible": driving},
+		"lights": {"rect": make_rect.call("lights", 120.0, 120.0, 88.0, 48.0), "label": "LIGHTS", "color": Color(0.18, 0.34, 0.52), "visible": driving},
+		"exit_veh": {"rect": make_rect.call("exit_veh", 18.0, 150.0, 92.0, 48.0), "label": "EXIT", "color": Color(0.46, 0.18, 0.18), "visible": driving},
+	}
+	if dash_panel:
+		dash_panel.visible = driving
+	if _touch_layer:
+		_touch_layer.queue_redraw()
+
+
+func _draw_multi_touch_pads() -> void:
+	var font := Localization.ui_theme.default_font
+	var driving := (player != null and player.is_driving())
+	var use_joy_drive := (str(GameState.settings.get("steering_mode", "buttons")) == "joystick")
+
+	# Draw Virtual Analog Joystick when on foot (or driving in joystick mode)
+	if not driving or use_joy_drive:
+		_touch_layer.draw_circle(_joy_center, _joy_radius, Color(0.04, 0.10, 0.08, 0.52))
+		_touch_layer.draw_arc(_joy_center, _joy_radius, 0.0, TAU, 36, Color(0.92, 0.78, 0.34, 0.85 if _joy_active else 0.65), 2.5)
+		var knob_r := _joy_radius * 0.40
+		_touch_layer.draw_circle(_joy_center + _joy_knob, knob_r, Color(0.14, 0.58, 0.36, 0.90))
+		_touch_layer.draw_arc(_joy_center + _joy_knob, knob_r, 0.0, TAU, 24, Color(1.0, 0.92, 0.52, 0.95), 2.2)
+
+	# Draw each independent multi-touch button pad!
+	for k in _pads:
+		var p: Dictionary = _pads[k]
+		if not bool(p.get("visible", false)):
+			continue
+		var r: Rect2 = p["rect"]
+		var is_down := bool(p.get("pressed", false)) or bool(p.get("active", false))
+		var base_c: Color = p["color"]
+		var bg := base_c.lightened(0.22) if is_down else base_c
+		bg.a = 0.88 if is_down else 0.72
+		_touch_layer.draw_rect(r, bg, true)
+		var border_col := Color(1.0, 0.94, 0.55) if (is_down or is_editing_layout) else Color(0.90, 0.76, 0.32, 0.82)
+		_touch_layer.draw_rect(r, border_col, false, 2.5 if is_down else 1.8)
+		if font != null:
+			var lbl := str(p["label"])
+			if lbl == "" and is_editing_layout:
+				lbl = k.to_upper()
+			var lines := lbl.split("\n")
+			var fsz := 24 if (k == "steer_l" or k == "steer_r") else (13 if lines.size() > 1 or lbl.length() > 12 else 15)
+			var total_h := float(lines.size()) * float(fsz + 2)
+			for li in range(lines.size()):
+				var ty := r.position.y + (r.size.y - total_h) * 0.5 + float(li + 1) * float(fsz + 2) - 3.0
+				_touch_layer.draw_string(font, Vector2(r.position.x + 4.0, ty), lines[li], HORIZONTAL_ALIGNMENT_CENTER, r.size.x - 8.0, fsz, Color(0.98, 0.97, 0.92))
+
+
+func _hit_pad(pos: Vector2) -> String:
+	for k in _pads:
+		var p: Dictionary = _pads[k]
+		if bool(p.get("visible", false)) and (p["rect"] as Rect2).has_point(pos):
+			return k
+	return ""
+
+
+func _trigger_pad_down(key: String) -> void:
+	if _pads.has(key):
+		_pads[key]["pressed"] = true
+	GameState.trigger_haptic(14)
+	match key:
+		"jump":
+			if player:
+				player.trigger_jump()
+		"sprint":
+			_sprint_toggled = not _sprint_toggled
+			_pads["sprint"]["active"] = _sprint_toggled
+			if player:
+				player.touch_sprint = _sprint_toggled
+		"cam":
+			AudioManager.play_sfx("ui_click")
+			camera_cycle_pressed.emit()
+		"interact":
+			AudioManager.play_sfx("ui_click")
+			interact_pressed.emit()
+		"enter_veh", "exit_veh":
+			AudioManager.play_sfx("ui_click")
+			vehicle_toggle_pressed.emit()
+		"gas":
+			_hold_gas = true
+		"brake":
+			_hold_rev = true
+		"steer_l":
+			_hold_left = true
+		"steer_r":
+			_hold_right = true
+		"horn":
+			horn_pressed.emit()
+		"lights":
+			AudioManager.play_sfx("ui_click")
+			headlights_pressed.emit()
+	_touch_layer.queue_redraw()
+
+
+func _trigger_pad_up(key: String) -> void:
+	if _pads.has(key):
+		_pads[key]["pressed"] = false
+	match key:
+		"gas":
+			_hold_gas = false
+		"brake":
+			_hold_rev = false
+		"steer_l":
+			_hold_left = false
+		"steer_r":
+			_hold_right = false
+	_touch_layer.queue_redraw()
+
+
+func _input(event: InputEvent) -> void:
+	if _modal_open or player == null:
+		return
+
+	# Layout Customization Drag Mode!
+	if is_editing_layout:
+		if event is InputEventScreenTouch:
+			var st := event as InputEventScreenTouch
+			if st.pressed:
+				_drag_edit_key = _hit_pad(st.position)
+			else:
+				_drag_edit_key = ""
+		elif event is InputEventScreenDrag and _drag_edit_key != "":
+			var sd := event as InputEventScreenDrag
+			var custom: Dictionary = GameState.settings.get("custom_button_offsets", {})
+			var cur: Array = custom.get(_drag_edit_key, [0.0, 0.0])
+			custom[_drag_edit_key] = [float(cur[0]) + sd.relative.x, float(cur[1]) + sd.relative.y]
+			GameState.settings["custom_button_offsets"] = custom
+			_rebuild_pad_geometry()
+		return
+
+	var vp := get_viewport().get_visible_rect().size
+	var driving := player.is_driving()
+	var use_joy_drive := (str(GameState.settings.get("steering_mode", "buttons")) == "joystick")
+	var joy_enabled := (not driving or use_joy_drive)
+
+	# TRUE INDEPENDENT MULTI-TOUCH POINTER ROUTING (tracks every finger ID separately!)
+	if event is InputEventScreenTouch:
+		var st := event as InputEventScreenTouch
+		var tid := st.index
+		if st.pressed:
+			# 1. Check multi-touch action pads first!
+			var hit_k := _hit_pad(st.position)
+			if hit_k != "":
+				_active_pointers[tid] = hit_k
+				_trigger_pad_down(hit_k)
+				return
+			# 2. Check Analog Joystick zone (only if no other finger owns the joystick!)
+			if joy_enabled and not _joy_active and st.position.distance_to(_joy_center) <= _joy_radius * 1.65:
+				_active_pointers[tid] = "joy"
+				_joy_active = true
+				_update_joystick(st.position)
+				return
+			# 3. Otherwise allow free 360-degree camera orbit anywhere in play area (below top HUD bar!)
+			if st.position.y > 105.0 and not _active_pointers.values().has("cam"):
+				# Avoid stealing taps on minimap top-left
+				if not (st.position.x < 205.0 and st.position.y < 205.0):
+					_active_pointers[tid] = "cam"
+		else:
+			if _active_pointers.has(tid):
+				var owner := str(_active_pointers[tid])
+				_active_pointers.erase(tid)
+				if owner == "joy":
+					_joy_active = false
+					_joy_knob = Vector2.ZERO
+					player.touch_move_vec = Vector2.ZERO
+					_touch_layer.queue_redraw()
+				elif owner == "cam":
+					pass
+				else:
+					_trigger_pad_up(owner)
+
+	elif event is InputEventScreenDrag:
+		var sd := event as InputEventScreenDrag
+		var tid := sd.index
+		if _active_pointers.has(tid):
+			var owner := str(_active_pointers[tid])
+			if owner == "joy":
+				_update_joystick(sd.position)
+			elif owner == "cam":
+				player.add_camera_orbit(sd.relative)
+
+	# Desktop mouse fallback for playtesting on PC/Linux (ignore Android touch-emulated mouse!)
+	elif event is InputEventMouseButton:
+		var mb := event as InputEventMouseButton
+		if mb.device == InputEvent.DEVICE_ID_EMULATION:
+			return
+		if mb.button_index == MOUSE_BUTTON_RIGHT:
+			_mouse_orbiting = mb.pressed
+		elif mb.button_index == MOUSE_BUTTON_LEFT:
+			var hit_k := _hit_pad(mb.position)
+			if mb.pressed and hit_k != "":
+				_active_pointers[-99] = hit_k
+				_trigger_pad_down(hit_k)
+			elif not mb.pressed and _active_pointers.has(-99):
+				var ok := str(_active_pointers[-99])
+				_active_pointers.erase(-99)
+				_trigger_pad_up(ok)
+	elif event is InputEventMouseMotion and _mouse_orbiting:
+		var mm := event as InputEventMouseMotion
+		if mm.device == InputEvent.DEVICE_ID_EMULATION:
+			return
+		player.add_camera_orbit(mm.relative)
+
+
+func _update_joystick(screen_pos: Vector2) -> void:
+	var sens := clampf(float(GameState.settings.get("joystick_sensitivity", 1.0)), 0.5, 2.0)
+	var delta := screen_pos - _joy_center
+	if delta.length() > _joy_radius:
+		delta = delta.normalized() * _joy_radius
+	_joy_knob = delta
+	var norm := (delta / _joy_radius) * sens
+	if norm.length() > 1.0:
+		norm = norm.normalized()
+	player.touch_move_vec = norm
+	_touch_layer.queue_redraw()
 
 
 func toggle_full_map() -> void:
@@ -529,34 +770,20 @@ func _populate_fast_travel_buttons() -> void:
 		c.queue_free()
 	var lbl := Label.new()
 	lbl.text = "Fast Travel:"
-	lbl.add_theme_font_size_override("font_size", 13)
+	lbl.add_theme_font_size_override("font_size", 12)
 	row.add_child(lbl)
 	var lms: Array = city_manager.manifest.get("landmarks", [])
 	for i in range(mini(6, lms.size())):
 		var lm: Dictionary = lms[i]
 		var b := Button.new()
 		b.text = str(lm["name"]).split("(")[0].strip_edges()
-		b.add_theme_font_size_override("font_size", 12)
+		b.add_theme_font_size_override("font_size", 11)
 		var dest := Vector3(float(lm["x"]) + 18.0, city_manager.get_terrain_height(float(lm["x"]) + 18.0, float(lm["z"]) + 18.0) + 0.5, float(lm["z"]) + 18.0)
 		b.pressed.connect(func():
 			toggle_full_map()
 			fast_travel_requested.emit(dest)
 		)
 		row.add_child(b)
-
-
-func _refresh_control_layout() -> void:
-	var use_joy_drive := (str(GameState.settings.get("steering_mode", "buttons")) == "joystick")
-	if player and player.is_driving():
-		on_foot_controls.visible = false
-		driving_controls.visible = true
-		btn_steer_l.visible = not use_joy_drive
-		btn_steer_r.visible = not use_joy_drive
-		_joy_visual.visible = use_joy_drive
-	else:
-		on_foot_controls.visible = true
-		driving_controls.visible = false
-		_joy_visual.visible = true
 
 
 func show_toast(title: String, subtitle: String = "", color: Color = Color(1.0, 0.86, 0.30)) -> void:
@@ -578,10 +805,7 @@ func _on_health_changed(h: float, st: float) -> void:
 
 func _on_district_changed(dname: String, urdu: String) -> void:
 	var city_lbl := "KARACHI" if GameState.current_city == "karachi" else "ISLAMABAD"
-	if urdu != "":
-		lbl_district.text = "%s • %s (%s)" % [dname.to_upper(), urdu, city_lbl]
-	else:
-		lbl_district.text = "%s — %s" % [dname.to_upper(), city_lbl]
+	lbl_district.text = "%s • %s (%s)" % [dname.to_upper(), urdu, city_lbl] if urdu != "" else "%s — %s" % [dname.to_upper(), city_lbl]
 
 
 func _on_mission_updated(info: Dictionary) -> void:
@@ -593,82 +817,18 @@ func _on_mission_updated(info: Dictionary) -> void:
 		parts.append("%dm away" % d)
 	var tm := float(info.get("timer", -1.0))
 	if tm >= 0.0:
-		parts.append("Time: %02d:%02d" % [int(tm / 60.0), int(tm) % 60])
+		parts.append("Time %02d:%02d" % [int(tm / 60.0), int(tm) % 60])
 	var rew := int(info.get("reward", 0))
 	if rew > 0:
-		parts.append("Reward Rs.%d" % rew)
+		parts.append("Rs.%d" % rew)
 	lbl_mission_meta.text = "  •  ".join(parts)
 
 
 func set_context_prompts(interact_text: String, vehicle_text: String) -> void:
-	if player and player.is_driving():
-		btn_interact.visible = false
-		btn_enter_veh.visible = false
-		return
-	btn_interact.visible = (interact_text != "")
-	if interact_text != "":
-		btn_interact.text = interact_text
-	btn_enter_veh.visible = (vehicle_text != "")
-	if vehicle_text != "":
-		btn_enter_veh.text = vehicle_text
-
-
-func _draw_joystick() -> void:
-	var c := _joy_visual.size * 0.5
-	_joy_visual.draw_circle(c, _joy_radius, Color(0.06, 0.14, 0.11, 0.50))
-	_joy_visual.draw_arc(c, _joy_radius, 0.0, TAU, 32, Color(0.92, 0.78, 0.34, 0.78), 2.5)
-	_joy_visual.draw_circle(c + _joy_knob, 28.0, Color(0.14, 0.56, 0.36, 0.86))
-	_joy_visual.draw_arc(c + _joy_knob, 28.0, 0.0, TAU, 24, Color(1.0, 0.90, 0.48, 0.95), 2.0)
-
-
-func _input(event: InputEvent) -> void:
-	if _modal_open or player == null:
-		return
-
-	var vp_size := get_viewport().get_visible_rect().size
-	var joy_rect := Rect2(0.0, vp_size.y * 0.45, vp_size.x * 0.38, vp_size.y * 0.55)
-
-	if event is InputEventScreenTouch:
-		var st := event as InputEventScreenTouch
-		if st.pressed:
-			if _joy_visual.visible and joy_rect.has_point(st.position) and _joy_touch_id == -1:
-				_joy_touch_id = st.index
-				_joy_center = _joy_visual.global_position + _joy_visual.size * 0.5
-				_update_joystick(st.position)
-			elif st.position.x > vp_size.x * 0.35 and st.position.y > 110.0 and st.position.y < vp_size.y - 160.0 and _cam_touch_id == -1:
-				_cam_touch_id = st.index
-		else:
-			if st.index == _joy_touch_id:
-				_joy_touch_id = -1
-				_joy_knob = Vector2.ZERO
-				player.touch_move_vec = Vector2.ZERO
-				_joy_visual.queue_redraw()
-			elif st.index == _cam_touch_id:
-				_cam_touch_id = -1
-
-	elif event is InputEventScreenDrag:
-		var sd := event as InputEventScreenDrag
-		if sd.index == _joy_touch_id:
-			_update_joystick(sd.position)
-		elif sd.index == _cam_touch_id:
-			player.add_camera_orbit(sd.relative)
-
-	elif event is InputEventMouseButton:
-		var mb := event as InputEventMouseButton
-		if mb.button_index == MOUSE_BUTTON_RIGHT:
-			_mouse_orbiting = mb.pressed
-	elif event is InputEventMouseMotion and _mouse_orbiting:
-		player.add_camera_orbit((event as InputEventMouseMotion).relative)
-
-
-func _update_joystick(screen_pos: Vector2) -> void:
-	var delta := screen_pos - _joy_center
-	if delta.length() > _joy_radius:
-		delta = delta.normalized() * _joy_radius
-	_joy_knob = delta
-	var norm := delta / _joy_radius
-	player.touch_move_vec = norm
-	_joy_visual.queue_redraw()
+	if interact_text != _interact_label or vehicle_text != _vehicle_label:
+		_interact_label = interact_text
+		_vehicle_label = vehicle_text
+		_rebuild_pad_geometry()
 
 
 func _process(delta: float) -> void:
@@ -680,9 +840,6 @@ func _process(delta: float) -> void:
 	if player == null:
 		return
 
-	_refresh_control_layout()
-
-	# Update HUD clock, weather & active character name
 	var hr := int(GameState.time_of_day)
 	var mn := int((GameState.time_of_day - float(hr)) * 60.0)
 	var ampm := "AM" if hr < 12 else "PM"
@@ -692,31 +849,26 @@ func _process(delta: float) -> void:
 	var cname := "Muqu" if GameState.current_character == "muqu" else "Cuto"
 	lbl_city_meta.text = "%02d:%02d %s • %s • %s" % [hr12, mn, ampm, GameState.weather_mode.capitalize(), cname]
 
-	# Feed driving touch inputs & update speedometer
 	if player.is_driving():
+		if not dash_panel.visible:
+			_rebuild_pad_geometry()
 		var v := player.current_vehicle
-		var th := 0.0
-		if _hold_gas:
-			th += 1.0
-		if _hold_rev:
-			th -= 1.0
+		var th := (1.0 if _hold_gas else 0.0) - (1.0 if _hold_rev else 0.0)
 		v.touch_throttle = th
 		if str(GameState.settings.get("steering_mode", "buttons")) == "joystick":
-			v.touch_steer = clampf(_joy_knob.x / _joy_radius, -1.0, 1.0)
+			v.touch_steer = clampf(_joy_knob.x / maxf(1.0, _joy_radius), -1.0, 1.0)
 		else:
-			var st := 0.0
-			if _hold_right:
-				st += 1.0
-			if _hold_left:
-				st -= 1.0
-			v.touch_steer = st
+			v.touch_steer = (1.0 if _hold_right else 0.0) - (1.0 if _hold_left else 0.0)
 
 		lbl_veh_name.text = v.get_display_name()
 		lbl_speed.text = "%d KM/H" % v.get_speed_kmh()
+		lbl_gear.text = "[%s]" % v.get_gear_label()
+		bar_rpm.value = clampf((v.engine_rpm / 6800.0) * 100.0, 8.0, 100.0)
 		bar_fuel.value = v.fuel
 		bar_veh_hp.value = v.vehicle_health
+	elif dash_panel.visible:
+		_rebuild_pad_geometry()
 
-	# Update minimap
 	minimap.update_state(player.get_active_position(), player.get_active_yaw())
 	if full_map_panel.visible:
 		full_map_view.update_state(player.get_active_position(), player.get_active_yaw())

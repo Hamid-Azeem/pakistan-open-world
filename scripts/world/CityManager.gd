@@ -224,6 +224,11 @@ func set_night_factor(night_t: float) -> void:
 		chunk_builder.set_night_factor(night_t)
 
 
+func set_wetness(wet: float) -> void:
+	if chunk_builder != null:
+		chunk_builder.set_wetness(wet)
+
+
 func prime_chunks_around(pos: Vector3) -> void:
 	## Synchronously builds immediate chunks around spawn so frame 1 is complete and rich!
 	var center := Vector2i(int(floor(pos.x / chunk_size)), int(floor(pos.z / chunk_size)))

@@ -1,4 +1,4 @@
-# Gameplay Guide — Pakistan Open World
+# Gameplay Guide — Pakistan Open World (`v2.0.0`)
 
 ## Getting Started
 
@@ -9,38 +9,45 @@
 3. Choose your character: **Muqu** (Male) or **Cuto** (Female), and pick your starter outfit.
 4. Tap **Play Selected City & Character** (or **Continue Saved Game** if you already have a local save).
 
-## Controls
+## True Multi-Touch Controls
+
+Every touch finger is tracked independently by hardware pointer ID (`InputEventScreenTouch` / `InputEventScreenDrag`), allowing simultaneous actions such as **walking/sprinting + rotating the camera + jumping**, or **holding gas + steering + honking + looking around** with zero input conflicts.
 
 ### Android Touch Controls
 | Action | On-Foot | Driving |
 |---|---|---|
 | Move / Steer | Left Virtual Analog Joystick | Left `◀` / `▶` Steering Buttons (or Joystick in Settings) |
-| Camera Orbit | Drag anywhere on right half of screen | Drag right screen (auto-aligns behind vehicle) |
+| Camera Orbit | Drag anywhere on open screen simultaneously | Drag open screen (auto-aligns behind vehicle in Chase mode) |
+| Camera Perspective | `CAM` button (`3rd-Person` ⇄ `1st-Person`) | `CAM` button (`Chase` ⇄ `Hood` ⇄ `1st-Person Interior Cockpit`) |
 | Jump / Brake | `JUMP` button | `BRAKE / REV` button |
 | Sprint / Gas | `RUN` toggle button | `GAS` pedal button |
 | Enter / Exit Vehicle | `🚗 Enter <Vehicle>` popup button | `EXIT` button |
-| Horn & Headlights | — | `HORN` & `LIGHTS` buttons |
-| Interact (Talk/Shop/Refuel) | `💬 / 🍛 / ⛽ / 🛍` context button | `⛽ Refuel` when stopped at Petrol Station |
+| Horn & Headlights | — | `HORN` & `LIGHTS` buttons (automatic brake lights & blinking turn indicators) |
+| Interact / Sit / Doors | Context button (`Talk`, `Eat/Shop`, `Sit Chair`, `Open Door`) | `⛽ Refuel` at Petrol Station |
+| Inventory Bag | Tap `Bag` top-right | Tap `Bag` top-right (use Fuel Can / Repair Kit / Food anytime!) |
 | Full City Map & Fast Travel | Tap top-left Minimap | Tap top-left Minimap |
-| Switch Muqu ⇄ Cuto | Tap `Muqu/Cuto` top-right | Tap `Muqu/Cuto` or Pause Menu |
+| Customize Controls | Pause Menu (`☰`) → **Controls** tab: Left-Handed mode, Button Scale, Sensitivity, Haptics & **Drag-to-Reposition HUD Editor** |
 
 ### Desktop / Keyboard Testing Controls
 - `W A S D` / Arrow keys: Move / Drive
 - `Shift`: Sprint
 - `Space`: Jump / Handbrake
-- `E`: Interact (Talk to NPCs, Eat at Restaurants, Refuel at PSO, Shop Outfits, Showroom)
+- `C`: Cycle Camera Perspective (`3rd-Person` / `1st-Person` on foot; `Chase` / `Hood` / `Cockpit` in vehicles)
+- `E`: Context Interact (Talk to NPCs, Walk-In Shops, Sit/Stand on Chairs & Benches, Refuel, Showroom)
+- `I`: Open Inventory Bag
 - `F`: Enter / Exit nearest vehicle
-- `H`: Vehicle Horn (Car, Musical Bus Horn, or Rickshaw Beep)
+- `H`: Vehicle Horn (Car, Musical Bus/Bedford Truck Horn, Rickshaw Beep, or Rescue 1122 Siren)
+- `L`: Toggle Headlights
 - `M`: Full Interactive OSM City Map & Fast Travel
 - `Tab`: Quick-Switch between Muqu & Cuto
 - `Right-Click + Drag`: Camera orbit
-- `Esc`: Pause Menu & Offline Save
+- `Esc`: Pause Menu, Graphics Presets (`Low`–`Extreme`), Controls & Offline Save
 
-## Open-World Activities & Economy (PKR)
+## Open-World Activities, Walk-In Interiors & Economy (PKR)
 
-- **Restaurants & Chai Dhabas (Orange map pins)**: Enjoy Karachi Biryani, Burns Road Bun Kabab, Quetta Chai & Paratha, Karahi, or Lassi to restore Health & Stamina — or accept a **Tez Food Delivery** job!
-- **PSO Petrol Stations (Green map pins)**: Refuel when your tank runs low (*"Yaar, petrol khatam hone wala hai!"*) or repair collision damage.
-- **Shopping Malls & Boutiques (Pink map pins)**: Unlock and equip modern casual & traditional Pakistani outfits for both Muqu and Cuto.
-- **Pakistani Motors Showrooms (Cyan map pins)**: Browse, unlock, and instantly drive all 14 Pakistani vehicles — from Suzuki Mehran & Honda CD 70 to Toyota Fortuner & Karachi W-11 Decorative Bus.
-- **Missions & Side Jobs**: Open **Missions** top-right to start Story Missions, Checkpoint Races, Parking Challenges, Exploration goals, Taxi Rides, or Food Deliveries. Follow the golden A* GPS route on your minimap and the glowing gold sky pillar!
-- **City Travel**: Open the Pause Menu (`☰`) anytime to travel between **Karachi** and **Islamabad** seamlessly — your progress, PKR balance, outfits, and positions in each city are saved locally offline.
+- **Walk-In Pakistani Restaurants & Chai Dhabas (Orange map pins)**: Push open the swinging front door, walk inside onto marble tiles, sit on wooden chairs, order Karachi Biryani, Burns Road Bun Kabab, Quetta Chai & Paratha, Karahi, or Lassi to **Eat Now** or **Pack to Bag**, or start a **Tez Food Delivery** job!
+- **PSO Petrol Stations (Green map pins)**: Refuel when your tank runs low (*"Yaar, petrol khatam hone wala hai!"*), repair vehicle body damage, or buy portable **Emergency Fuel Cans** and **Repair Kits** for your Inventory Bag.
+- **Walk-In Shopping Malls & Boutiques (Pink map pins)**: Browse and equip modern casual & traditional Pakistani outfits for both Muqu and Cuto.
+- **Pakistani Motors Showrooms (Cyan map pins)**: Inspect weight/power specs and unlock all **16 Pakistani vehicles** — from Suzuki Mehran, Honda CD 70 & Qingqi to Toyota Fortuner, Karachi W-11 Truck-Art Bus, **Pakistani Bedford Jingle Truck**, and **Rescue 1122 Ambulance**.
+- **Dynamic Random Street Events**: Keep an eye out for live open-world encounters — help a **Stranded Motorist** with a fuel can, beat a **Street Speed Trap**, or race an **Urgent Chai Drop** for bonus PKR!
+- **Graphics & Performance Tuning**: Open Pause (`☰`) → **Graphics** to pick **`Low`, `Medium`, `High`, `Ultra`, or `Extreme`** or toggle Shadows, 3D Clouds, HDR Bloom, Atmospheric Fog, MSAA (`Off`/`2×`/`4×`), Street Props, and Render Resolution Scale individually.

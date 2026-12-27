@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """
-Synthesizes 100% offline, royalty-free Pakistani vehicle horns, engine loops,
-Karachi & Islamabad city ambient soundscapes, monsoon rain, and gameplay SFX
-as compact 22050 Hz mono 16-bit WAV files under assets/audio/.
+Next-Gen Offline Pakistani Audio Synthesizer for Pakistan Open World v2.0.
+Synthesizes horns, multi-vehicle engines, tire screech, gear shifts, turn
+indicator clicks, Rescue 1122 ambulance siren, spatial bazaar/ocean/construction
+ambience, shop door chime, and gameplay SFX as clean 22050 Hz WAVs.
 """
 
 import math
@@ -40,257 +41,245 @@ def env_ad(t, dur, a=0.015, r=0.05):
     return e
 
 
-def make_horn_car():
-    """Dual-tone Pakistani car horn (420Hz + 525Hz)."""
-    dur = 0.55
-    n = int(SR * dur)
+def crossfade_loop(samples, fade_s=0.2):
+    fade = min(int(SR * fade_s), len(samples) // 4)
+    n = len(samples)
+    for k in range(fade):
+        a = k / float(fade)
+        samples[k] = samples[k] * a + samples[n - fade + k] * (1.0 - a)
+    return samples[: n - fade]
+
+
+def make_all_audio():
+    rng = random.Random(2026)
+
+    # 1. Horns (car, musical Pakistani bus/truck, sharp rickshaw/bike)
     out = []
-    for i in range(n):
+    dur = 0.55
+    for i in range(int(SR * dur)):
         t = i / SR
         e = env_ad(t, dur, 0.02, 0.08)
-        s = (
-            0.45 * math.sin(2 * math.pi * 420.0 * t)
-            + 0.40 * math.sin(2 * math.pi * 525.0 * t)
-            + 0.16 * math.sin(2 * math.pi * 840.0 * t)
-            + 0.10 * math.sin(2 * math.pi * 1050.0 * t)
-        )
-        # Soft saturation for brassy car horn warmth
+        s = 0.45 * math.sin(2 * math.pi * 420 * t) + 0.40 * math.sin(2 * math.pi * 525 * t) + 0.16 * math.sin(2 * math.pi * 840 * t)
         out.append(math.tanh(s * 1.45) * 0.62 * e)
     save_wav("horn_car.wav", out)
 
-
-def make_horn_bus():
-    """Iconic Pakistani festive musical bus/truck air horn melody!"""
-    notes = [
-        (587.3, 0.11), (659.3, 0.11), (784.0, 0.14),
-        (659.3, 0.10), (784.0, 0.12), (880.0, 0.28),
-    ]
+    notes = [(587.3, 0.11), (659.3, 0.11), (784.0, 0.14), (659.3, 0.10), (784.0, 0.12), (880.0, 0.28)]
     out = []
-    for freq, dur in notes:
-        n = int(SR * dur)
-        for i in range(n):
+    for freq, d in notes:
+        for i in range(int(SR * d)):
             t = i / SR
-            e = env_ad(t, dur, 0.012, 0.03)
-            s = (
-                0.55 * math.sin(2 * math.pi * freq * t)
-                + 0.28 * math.sin(2 * math.pi * freq * 2.0 * t)
-                + 0.16 * math.sin(2 * math.pi * freq * 3.0 * t)
-            )
-            out.append(math.tanh(s * 1.6) * 0.6 * e)
+            e = env_ad(t, d, 0.012, 0.03)
+            s = 0.55 * math.sin(2 * math.pi * freq * t) + 0.28 * math.sin(2 * math.pi * freq * 2 * t) + 0.16 * math.sin(2 * math.pi * freq * 3 * t)
+            out.append(math.tanh(s * 1.6) * 0.60 * e)
     save_wav("horn_bus.wav", out)
 
-
-def make_horn_rickshaw():
-    """Classic sharp double-beep auto-rickshaw / CD 70 horn."""
     out = []
     for beep in range(2):
-        dur = 0.14
-        for i in range(int(SR * dur)):
+        d = 0.14
+        for i in range(int(SR * d)):
             t = i / SR
-            e = env_ad(t, dur, 0.008, 0.025)
-            s = 0.55 * math.sin(2 * math.pi * 680.0 * t) + 0.35 * math.sin(2 * math.pi * 1360.0 * t)
+            e = env_ad(t, d, 0.008, 0.025)
+            s = 0.55 * math.sin(2 * math.pi * 680 * t) + 0.35 * math.sin(2 * math.pi * 1360 * t)
             out.append(math.tanh(s * 1.7) * 0.55 * e)
         if beep == 0:
             out.extend([0.0] * int(SR * 0.07))
     save_wav("horn_rickshaw.wav", out)
 
-
-def make_engine_car():
-    """Seamless loopable warm car engine hum (integer cycle count for click-free loop)."""
-    dur = 1.0
-    n = int(SR * dur)
+    # 2. Seamless engines: car, bike, heavy diesel truck/bus
     out = []
-    rng = random.Random(11)
-    for i in range(n):
+    for i in range(SR):
         t = i / SR
-        s = (
-            0.38 * math.sin(2 * math.pi * 48.0 * t)
-            + 0.26 * math.sin(2 * math.pi * 96.0 * t)
-            + 0.15 * math.sin(2 * math.pi * 144.0 * t)
-            + 0.08 * math.sin(2 * math.pi * 192.0 * t)
-            + 0.04 * (rng.random() * 2.0 - 1.0)
-        )
-        out.append(math.tanh(s * 1.2) * 0.35)
+        s = (0.38 * math.sin(2 * math.pi * 50 * t) + 0.26 * math.sin(2 * math.pi * 100 * t)
+             + 0.15 * math.sin(2 * math.pi * 150 * t) + 0.08 * math.sin(2 * math.pi * 200 * t)
+             + 0.04 * (rng.random() * 2 - 1))
+        out.append(math.tanh(s * 1.25) * 0.36)
     save_wav("engine_car.wav", out)
 
-
-def make_engine_bike():
-    """Seamless loopable Honda CD 70 / rickshaw crisp thumper."""
-    dur = 1.0
-    n = int(SR * dur)
     out = []
-    for i in range(n):
+    for i in range(SR):
         t = i / SR
-        pulse = 0.5 + 0.5 * math.sin(2 * math.pi * 24.0 * t)
-        s = (
-            0.42 * math.sin(2 * math.pi * 72.0 * t)
-            + 0.30 * math.sin(2 * math.pi * 144.0 * t)
-            + 0.20 * math.sin(2 * math.pi * 216.0 * t)
-        ) * (0.55 + 0.45 * pulse)
-        out.append(math.tanh(s * 1.4) * 0.34)
+        pulse = 0.55 + 0.45 * math.sin(2 * math.pi * 26 * t)
+        s = (0.42 * math.sin(2 * math.pi * 74 * t) + 0.30 * math.sin(2 * math.pi * 148 * t) + 0.20 * math.sin(2 * math.pi * 222 * t)) * pulse
+        out.append(math.tanh(s * 1.45) * 0.35)
     save_wav("engine_bike.wav", out)
 
+    out = []
+    for i in range(SR):
+        t = i / SR
+        chug = 0.6 + 0.4 * math.sin(2 * math.pi * 16 * t)
+        s = (0.48 * math.sin(2 * math.pi * 36 * t) + 0.32 * math.sin(2 * math.pi * 72 * t)
+             + 0.18 * math.sin(2 * math.pi * 108 * t) + 0.07 * (rng.random() * 2 - 1)) * chug
+        out.append(math.tanh(s * 1.5) * 0.42)
+    save_wav("engine_heavy.wav", out)
 
-def make_ambient_karachi():
-    """Seamless 4s Karachi ambience: coastal breeze + low city traffic hum."""
-    dur = 4.0
-    n = int(SR * dur)
-    rng = random.Random(77)
+    # 3. Tire screech / rubber drift loop!
+    out = []
+    for i in range(int(SR * 1.4)):
+        t = i / SR
+        vib = 1.0 + 0.03 * math.sin(2 * math.pi * 19 * t)
+        s = (0.35 * math.sin(2 * math.pi * 1480 * vib * t)
+             + 0.25 * math.sin(2 * math.pi * 2120 * vib * t)
+             + 0.18 * (rng.random() * 2 - 1))
+        out.append(math.tanh(s * 1.2) * 0.28)
+    save_wav("tire_screech.wav", crossfade_loop(out, 0.15))
+
+    # 4. Rescue 1122 / Edhi Pakistani Ambulance Hi-Lo Siren loop!
+    out = []
+    for i in range(int(SR * 1.2)):
+        t = i / SR
+        freq = 780.0 if (t < 0.6) else 610.0
+        s = 0.55 * math.sin(2 * math.pi * freq * t) + 0.25 * math.sin(2 * math.pi * freq * 2 * t)
+        out.append(math.tanh(s * 1.3) * 0.45)
+    save_wav("siren_1122.wav", out)
+
+    # 5. Gear shift & Turn Indicator Relay Click
     out = []
     lp = 0.0
-    lp2 = 0.0
-    for i in range(n):
+    for i in range(int(SR * 0.14)):
         t = i / SR
-        wn = rng.random() * 2.0 - 1.0
+        lp = lp * 0.82 + (rng.random() * 2 - 1) * 0.18
+        th = math.sin(2 * math.pi * (160 - 65 * t) * t)
+        out.append((lp * 0.45 + th * 0.45) * math.exp(-t * 24.0) * 0.55)
+    save_wav("sfx_gear_shift.wav", out)
+
+    out = []
+    for i in range(int(SR * 0.035)):
+        t = i / SR
+        out.append(math.sin(2 * math.pi * 1750 * t) * math.exp(-t * 110.0) * 0.40)
+    save_wav("sfx_indicator.wav", out)
+
+    # 6. Environmental & Spatial 3D Ambient Loops
+    # Karachi coastal city hum
+    out, lp, lp2 = [], 0.0, 0.0
+    for i in range(int(SR * 4.0)):
+        t = i / SR
+        wn = rng.random() * 2 - 1
         lp = lp * 0.94 + wn * 0.06
         lp2 = lp2 * 0.985 + wn * 0.015
-        wave_swell = 0.55 + 0.45 * math.sin(2 * math.pi * 0.25 * t)
-        city_hum = 0.05 * math.sin(2 * math.pi * 62.0 * t) + 0.03 * math.sin(2 * math.pi * 93.0 * t)
-        sample = lp * 0.38 * wave_swell + lp2 * 0.55 + city_hum
-        out.append(sample * 0.55)
-    # Crossfade ends for seamless loop
-    fade = int(SR * 0.2)
-    for k in range(fade):
-        a = k / float(fade)
-        out[k] = out[k] * a + out[n - fade + k] * (1.0 - a)
-    save_wav("ambient_karachi.wav", out[: n - fade])
+        sw = 0.55 + 0.45 * math.sin(2 * math.pi * 0.25 * t)
+        out.append((lp * 0.36 * sw + lp2 * 0.55 + 0.05 * math.sin(2 * math.pi * 62 * t)) * 0.55)
+    save_wav("ambient_karachi.wav", crossfade_loop(out, 0.22))
 
-
-def make_ambient_islamabad():
-    """Seamless 4s Islamabad ambience: gentle Margalla breeze + soft birdsong chirps."""
-    dur = 4.0
-    n = int(SR * dur)
-    rng = random.Random(88)
-    out = []
-    lp = 0.0
-    chirps = [(0.6, 2650.0), (1.1, 3100.0), (2.3, 2850.0), (3.1, 3300.0)]
-    for i in range(n):
+    # Islamabad Margalla breeze + birdsong
+    out, lp = [], 0.0
+    chirps = [(0.55, 2680), (1.05, 3140), (2.25, 2860), (3.05, 3320)]
+    for i in range(int(SR * 4.0)):
         t = i / SR
-        wn = rng.random() * 2.0 - 1.0
-        lp = lp * 0.96 + wn * 0.04
+        lp = lp * 0.96 + (rng.random() * 2 - 1) * 0.04
         breeze = lp * (0.28 + 0.14 * math.sin(2 * math.pi * 0.25 * t))
         bird = 0.0
         for ct, cf in chirps:
             dt = t - ct
             if 0.0 <= dt <= 0.18:
                 be = math.sin(math.pi * dt / 0.18)
-                f = cf + 480.0 * math.sin(dt * 42.0)
-                bird += 0.08 * be * math.sin(2 * math.pi * f * dt)
+                bird += 0.08 * be * math.sin(2 * math.pi * (cf + 480 * math.sin(dt * 42)) * dt)
         out.append((breeze + bird) * 0.65)
-    fade = int(SR * 0.2)
-    for k in range(fade):
-        a = k / float(fade)
-        out[k] = out[k] * a + out[n - fade + k] * (1.0 - a)
-    save_wav("ambient_islamabad.wav", out[: n - fade])
+    save_wav("ambient_islamabad.wav", crossfade_loop(out, 0.22))
 
+    # Monsoon rain
+    out, lp = [], 0.0
+    for i in range(int(SR * 3.0)):
+        lp = lp * 0.72 + (rng.random() * 2 - 1) * 0.28
+        out.append(lp * 0.30)
+    save_wav("ambient_rain.wav", crossfade_loop(out, 0.18))
 
-def make_ambient_rain():
-    dur = 3.0
-    n = int(SR * dur)
-    rng = random.Random(99)
+    # Spatial 3D Bazaar Market Ambience (warm crowd murmur + metallic chai cup clinks!)
+    out, lp = [], 0.0
+    clinks = [0.45, 1.35, 2.20, 3.10]
+    for i in range(int(SR * 3.8)):
+        t = i / SR
+        wn = rng.random() * 2 - 1
+        lp = lp * 0.90 + wn * 0.10
+        murmur = lp * (0.45 + 0.25 * math.sin(2 * math.pi * 1.3 * t) + 0.15 * math.sin(2 * math.pi * 3.1 * t))
+        clink = 0.0
+        for ct in clinks:
+            dt = t - ct
+            if 0.0 <= dt <= 0.14:
+                clink += 0.16 * math.sin(2 * math.pi * 2420 * dt) * math.exp(-dt * 28.0)
+        out.append((murmur + clink) * 0.65)
+    save_wav("ambient_bazaar.wav", crossfade_loop(out, 0.22))
+
+    # Spatial 3D Ocean Surf Waves (Sea View / Port Grand)
+    out, lp = [], 0.0
+    for i in range(int(SR * 4.5)):
+        t = i / SR
+        lp = lp * 0.88 + (rng.random() * 2 - 1) * 0.12
+        swell = 0.30 + 0.70 * (0.5 + 0.5 * math.sin(2 * math.pi * 0.22 * t)) ** 1.6
+        out.append(lp * swell * 0.62)
+    save_wav("ambient_ocean.wav", crossfade_loop(out, 0.25))
+
+    # Spatial 3D Distant Construction Hammering
     out = []
-    lp = 0.0
-    for i in range(n):
-        wn = rng.random() * 2.0 - 1.0
-        lp = lp * 0.72 + wn * 0.28
-        out.append(lp * 0.28)
-    save_wav("ambient_rain.wav", out)
+    hits = [0.3, 0.95, 1.6, 2.65]
+    for i in range(int(SR * 3.5)):
+        t = i / SR
+        s = 0.04 * math.sin(2 * math.pi * 78 * t)
+        for ht in hits:
+            dt = t - ht
+            if 0.0 <= dt <= 0.22:
+                s += 0.35 * (math.sin(2 * math.pi * 540 * dt) + 0.5 * math.sin(2 * math.pi * 1120 * dt)) * math.exp(-dt * 18.0)
+        out.append(s * 0.6)
+    save_wav("ambient_construction.wav", crossfade_loop(out, 0.15))
 
-
-def make_sfx():
-    rng = random.Random(55)
-    # Footstep
-    n = int(SR * 0.09)
-    lp = 0.0
-    step = []
-    for i in range(n):
+    # 7. Gameplay SFX (Footstep, Car Door, Shop Bell Door, Crash, Cash, Missions, UI, Interact, Refuel, Sit)
+    lp, step = 0.0, []
+    for i in range(int(SR * 0.09)):
         t = i / SR
         lp = lp * 0.8 + (rng.random() * 2 - 1) * 0.2
         step.append(lp * math.exp(-t * 36.0) * 0.55)
     save_wav("sfx_step.wav", step)
 
-    # Door clunk
-    n = int(SR * 0.18)
-    door = []
-    for i in range(n):
-        t = i / SR
-        s = math.sin(2 * math.pi * (140.0 - 70.0 * t) * t) * math.exp(-t * 22.0)
-        door.append(s * 0.65)
-    save_wav("sfx_door.wav", door)
+    save_wav("sfx_door.wav", [math.sin(2 * math.pi * (140 - 70 * (i / SR)) * (i / SR)) * math.exp(-(i / SR) * 22.0) * 0.65 for i in range(int(SR * 0.18))])
 
-    # Crash thud
-    n = int(SR * 0.32)
-    lp = 0.0
-    crash = []
-    for i in range(n):
+    # Shop / Restaurant entrance brass chime bell!
+    bell = []
+    for freq, d in [(1046.5, 0.12), (1318.5, 0.28)]:
+        for i in range(int(SR * d)):
+            t = i / SR
+            bell.append((0.7 * math.sin(2 * math.pi * freq * t) + 0.3 * math.sin(2 * math.pi * freq * 2.0 * t)) * math.exp(-t * 9.0) * 0.48)
+    save_wav("sfx_door_shop.wav", bell)
+
+    lp, crash = 0.0, []
+    for i in range(int(SR * 0.35)):
         t = i / SR
         lp = lp * 0.84 + (rng.random() * 2 - 1) * 0.16
-        thump = math.sin(2 * math.pi * (95.0 - 50.0 * t) * t)
-        crash.append((lp * 0.65 + thump * 0.55) * math.exp(-t * 10.0) * 0.75)
+        crash.append((lp * 0.65 + math.sin(2 * math.pi * (95 - 50 * t) * t) * 0.55) * math.exp(-t * 9.5) * 0.78)
     save_wav("sfx_crash.wav", crash)
 
-    # Cash / PKR reward chime
     cash = []
-    for freq, dur in [(880.0, 0.08), (1318.5, 0.18)]:
-        for i in range(int(SR * dur)):
+    for freq, d in [(880.0, 0.08), (1318.5, 0.18)]:
+        for i in range(int(SR * d)):
             t = i / SR
-            cash.append(math.sin(2 * math.pi * freq * t) * math.exp(-t * 12.0) * 0.5)
+            cash.append(math.sin(2 * math.pi * freq * t) * math.exp(-t * 12.0) * 0.50)
     save_wav("sfx_cash.wav", cash)
 
-    # Mission start (Eastern Yaman/Bilawal inspired chime)
     ms = []
-    for freq, dur in [(440.0, 0.09), (554.4, 0.09), (659.3, 0.11), (880.0, 0.24)]:
-        for i in range(int(SR * dur)):
+    for freq, d in [(440.0, 0.09), (554.4, 0.09), (659.3, 0.11), (880.0, 0.24)]:
+        for i in range(int(SR * d)):
             t = i / SR
-            s = 0.7 * math.sin(2 * math.pi * freq * t) + 0.25 * math.sin(2 * math.pi * freq * 2.0 * t)
-            ms.append(s * math.exp(-t * 6.5) * 0.48)
+            ms.append((0.7 * math.sin(2 * math.pi * freq * t) + 0.25 * math.sin(2 * math.pi * freq * 2 * t)) * math.exp(-t * 6.5) * 0.48)
     save_wav("sfx_mission_start.wav", ms)
 
-    # Mission complete fanfare
     mc = []
-    for freq, dur in [(523.3, 0.10), (659.3, 0.10), (784.0, 0.12), (1046.5, 0.34)]:
-        for i in range(int(SR * dur)):
+    for freq, d in [(523.3, 0.10), (659.3, 0.10), (784.0, 0.12), (1046.5, 0.34)]:
+        for i in range(int(SR * d)):
             t = i / SR
-            s = (
-                0.65 * math.sin(2 * math.pi * freq * t)
-                + 0.25 * math.sin(2 * math.pi * freq * 1.5 * t)
-                + 0.15 * math.sin(2 * math.pi * freq * 2.0 * t)
-            )
-            mc.append(s * math.exp(-t * 4.5) * 0.52)
+            mc.append((0.65 * math.sin(2 * math.pi * freq * t) + 0.25 * math.sin(2 * math.pi * freq * 1.5 * t) + 0.15 * math.sin(2 * math.pi * freq * 2 * t)) * math.exp(-t * 4.5) * 0.52)
     save_wav("sfx_mission_complete.wav", mc)
 
-    # UI click
-    click = []
-    for i in range(int(SR * 0.045)):
-        t = i / SR
-        click.append(math.sin(2 * math.pi * 1100.0 * t) * math.exp(-t * 75.0) * 0.42)
-    save_wav("sfx_ui_click.wav", click)
+    save_wav("sfx_ui_click.wav", [math.sin(2 * math.pi * 1100 * (i / SR)) * math.exp(-(i / SR) * 75.0) * 0.42 for i in range(int(SR * 0.045))])
 
-    # Interact greeting chime
     inter = []
-    for freq, dur in [(587.3, 0.07), (784.0, 0.12)]:
-        for i in range(int(SR * dur)):
+    for freq, d in [(587.3, 0.07), (784.0, 0.12)]:
+        for i in range(int(SR * d)):
             t = i / SR
             inter.append(math.sin(2 * math.pi * freq * t) * math.exp(-t * 16.0) * 0.45)
     save_wav("sfx_interact.wav", inter)
 
-    # Refuel glug
-    ref = []
-    for i in range(int(SR * 0.45)):
-        t = i / SR
-        f = 260.0 + 180.0 * math.sin(2 * math.pi * 8.0 * t) + 220.0 * t
-        ref.append(math.sin(2 * math.pi * f * t) * env_ad(t, 0.45, 0.02, 0.06) * 0.45)
-    save_wav("sfx_refuel.wav", ref)
+    save_wav("sfx_refuel.wav", [math.sin(2 * math.pi * (260 + 180 * math.sin(2 * math.pi * 8 * (i / SR)) + 220 * (i / SR)) * (i / SR)) * env_ad(i / SR, 0.45, 0.02, 0.06) * 0.45 for i in range(int(SR * 0.45))])
+
+    print(f"Generated {len([f for f in os.listdir(AUDIO_DIR) if f.endswith('.wav')])} WAV audio files!")
 
 
 if __name__ == "__main__":
-    make_horn_car()
-    make_horn_bus()
-    make_horn_rickshaw()
-    make_engine_car()
-    make_engine_bike()
-    make_ambient_karachi()
-    make_ambient_islamabad()
-    make_ambient_rain()
-    make_sfx()
-    print(f"Generated {len(os.listdir(AUDIO_DIR))} synthesized offline WAV audio assets!")
+    make_all_audio()

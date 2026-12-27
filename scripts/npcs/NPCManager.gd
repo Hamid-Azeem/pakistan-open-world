@@ -1,7 +1,7 @@
 class_name NPCManager
 extends Node3D
-## Dynamically streams lively Pakistani pedestrians around the player,
-## relays horn & vehicle proximity reactions, and finds nearest NPC to talk to.
+## Manages dynamic Pakistani pedestrian populations with time-of-day routines,
+## organic NPC-to-NPC street conversation pairing, and vehicle/horn reactions.
 
 var city_manager: CityManager
 var npcs: Array[NPCController] = []
@@ -14,17 +14,16 @@ func setup_for_city(p_city_manager: CityManager, spawn_pos: Vector3) -> void:
 	city_manager = p_city_manager
 	_rng.seed = 2026 if city_manager.city_id == "karachi" else 7304
 
-	# Spawn 4 friendly Pakistani locals nearby on start so the city feels immediately alive!
+	# Spawn 4 lively Pakistani locals near spawn (including a chatting pair!)
 	for i in range(4):
 		var ang := i * TAU / 4.0 + 0.4
 		var p := spawn_pos + Vector3(cos(ang) * randf_range(7.0, 14.0), 0.0, sin(ang) * randf_range(7.0, 14.0))
 		p.y = city_manager.get_terrain_height(p.x, p.z)
-		var nid := city_manager.find_nearest_road_node(p)
-		_spawn_npc(p, nid)
+		_spawn_npc(p, city_manager.find_nearest_road_node(p))
 
-	var init_count := 16 if city_manager.city_id == "karachi" else 12
+	var init_count := 18 if city_manager.city_id == "karachi" else 14
 	for _i in range(init_count):
-		_try_spawn_npc(spawn_pos, 18.0, 110.0)
+		_try_spawn_npc(spawn_pos, 18.0, 115.0)
 
 
 func clear_all() -> void:
@@ -44,21 +43,21 @@ func _spawn_npc(pos: Vector3, node_id: int) -> NPCController:
 
 func notify_horn(horn_pos: Vector3, _horn_type: String) -> void:
 	for n in npcs:
-		if is_instance_valid(n) and n.global_position.distance_to(horn_pos) < 18.0:
+		if is_instance_valid(n) and n.global_position.distance_to(horn_pos) < 20.0:
 			n.react_to_horn(horn_pos)
 
 
 func check_vehicle_near_npcs(veh_pos: Vector3, veh_speed: float) -> void:
-	if absf(veh_speed) < 3.5:
+	if absf(veh_speed) < 3.0:
 		return
 	for n in npcs:
 		if not is_instance_valid(n):
 			continue
 		var d := n.global_position.distance_to(veh_pos)
-		if d < 3.0:
+		if d < 3.2:
 			n.react_to_collision(veh_pos)
 			AudioManager.play_sfx("interact", 0.15)
-		elif d < 7.0 and absf(veh_speed) > 9.0:
+		elif d < 7.8 and absf(veh_speed) > 8.5:
 			n.react_to_horn(veh_pos)
 
 
@@ -75,15 +74,38 @@ func update_npcs(delta: float, player_pos: Vector3) -> void:
 		if not is_instance_valid(n):
 			npcs.remove_at(i)
 			continue
-		if n.global_position.distance_to(player_pos) > 145.0:
+		if n.global_position.distance_to(player_pos) > 150.0:
 			n.queue_free()
 			npcs.remove_at(i)
 
-	var target := 20 if city_manager.city_id == "karachi" else 14
-	if GameState.settings.get("graphics_quality", "medium") == "low":
-		target = 10
+	# Pair nearby available Pakistani NPCs into realistic street conversations!
+	for i in range(npcs.size()):
+		var a := npcs[i]
+		if not is_instance_valid(a) or not a.is_available_for_chat():
+			continue
+		if a.global_position.distance_to(player_pos) > 45.0:
+			continue
+		for j in range(i + 1, npcs.size()):
+			var b := npcs[j]
+			if not is_instance_valid(b) or not b.is_available_for_chat():
+				continue
+			if a.global_position.distance_to(b.global_position) < 3.8:
+				var l1 := Localization.pick_text(DialogueData.get_ambient(city_manager.city_id))
+				var l2 := Localization.pick_text({"roman_urdu": "Bilkul sahi kaha yaar!", "urdu": "بالکل صحیح کہا یار!", "english": "Totally right, my friend!"})
+				a.start_npc_chat(b, l1)
+				b.start_npc_chat(a, l2)
+				break
+
+	# Time-of-day crowd routine: livelier evenings/daytime, calmer late night!
+	var hr := GameState.time_of_day
+	var night_mult := 0.55 if (hr < 6.0 or hr > 22.5) else 1.0
+	var base_target := 22 if city_manager.city_id == "karachi" else 16
+	if str(GameState.settings.get("graphics_quality", "high")) == "low":
+		base_target = 10
+	var target := int(round(float(base_target) * night_mult))
+
 	if npcs.size() < target:
-		_try_spawn_npc(player_pos, 28.0, 105.0)
+		_try_spawn_npc(player_pos, 26.0, 110.0)
 
 
 func _try_spawn_npc(center: Vector3, min_r: float, max_r: float) -> void:
@@ -97,14 +119,13 @@ func _try_spawn_npc(center: Vector3, min_r: float, max_r: float) -> void:
 	for k in range(mini(nodes.size(), 480)):
 		var nid := (start_idx + k * step) % nodes.size()
 		var np: Array = nodes[nid]
-		var px := float(np[0]) + _rng.randf_range(-6.0, 6.0)
-		var pz := float(np[1]) + _rng.randf_range(-6.0, 6.0)
+		var px := float(np[0]) + _rng.randf_range(-7.0, 7.0)
+		var pz := float(np[1]) + _rng.randf_range(-7.0, 7.0)
 		var dx := px - center.x
 		var dz := pz - center.z
 		var d2 := dx * dx + dz * dz
 		if d2 >= min_r2 and d2 <= max_r2:
-			var pos := Vector3(px, city_manager.get_terrain_height(px, pz), pz)
-			_spawn_npc(pos, nid)
+			_spawn_npc(Vector3(px, city_manager.get_terrain_height(px, pz), pz), nid)
 			return
 
 

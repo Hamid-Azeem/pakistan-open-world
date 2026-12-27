@@ -1,116 +1,80 @@
-# Pakistan Open World — Karachi & Islamabad 🇵🇰
+# Pakistan Open World — Karachi & Islamabad (`v2.0.0`) 🇵🇰
 
-**An offline 3D open-world Android exploration & driving game set in two real Pakistani cities — Karachi and Islamabad — built with Godot 4.4.1 and real OpenStreetMap geographical data.**
+**An offline 3D open-world Android driving, exploration & life-simulation game set in Karachi and Islamabad — built with Godot 4.4.1, real OpenStreetMap data, PBR graphics, suspension vehicle physics, walk-in Pakistani interiors, and true multi-touch mobile controls.**
 
-> **100% Offline Gameplay**: Zero login, zero cloud dependency, and **zero `INTERNET` permission** in the Android APK manifest. Every city road network, 3D landmark, vehicle, NPC dialogue, audio track, and local save runs natively on your Android phone.
+> **100% Offline Gameplay**: Zero login, zero cloud dependency, and **zero `INTERNET` permission** in the Android APK manifest. Every road network, PBR material, 3D interior, vehicle, NPC, spatial audio track, and local save runs natively on your phone.
 
 ---
 
-## Gameplay Screenshots (Captured Directly from the Engine)
+## Gameplay Screenshots (`v2.0.0` Engine Captures)
 
-| Main Menu — City & Character Selection | Karachi — Muqu at Clifton & Teen Talwar |
+| Main Menu — Live 3D Showcase | Karachi Clifton — PBR Roads, Cables, Palms & Truck Art |
 | :---: | :---: |
-| ![Main Menu](docs/screenshots/01_main_menu.png) | ![Karachi Clifton Muqu](docs/screenshots/02_karachi_clifton_muqu.png) |
+| ![Main Menu](docs/screenshots/01_main_menu.png) | ![Karachi Clifton PBR](docs/screenshots/02_karachi_clifton_muqu.png) |
 
-| Karachi — Driving Corolla to Mazar-e-Quaid at Sunset | Authentic Pakistani NPC Dialogue (Roman Urdu & اردو) |
+| First-Person Interior Dashboard Driving (Mazar-e-Quaid Sunset) | Walk-In 3D Pakistani Dhaba Interior (Swinging Door & Chairs) |
 | :---: | :---: |
-| ![Karachi Mazar-e-Quaid](docs/screenshots/03_karachi_mazar_e_quaid_driving.png) | ![Pakistani NPC Dialogue](docs/screenshots/04_pakistani_npc_dialogue.png) |
+| ![First-Person Cockpit](docs/screenshots/03_first_person_interior_driving.png) | ![Walk-In Pakistani Dhaba](docs/screenshots/04_walkin_pakistani_dhaba_interior.png) |
 
-| Islamabad — Cuto at Faisal Mosque & Margalla Hills | Islamabad — Driving Honda Civic Past Centaurus Mall |
+| Islamabad — Cuto at Faisal Mosque & 3-Tier Margalla Pines | Islamabad — Monsoon Rain Wet Reflective Asphalt (Centaurus) |
 | :---: | :---: |
-| ![Islamabad Faisal Mosque](docs/screenshots/05_islamabad_faisal_mosque_cuto.png) | ![Islamabad Centaurus Mall](docs/screenshots/06_islamabad_centaurus_blue_area.png) |
+| ![Islamabad Faisal Mosque](docs/screenshots/05_islamabad_faisal_mosque_cuto.png) | ![Islamabad Monsoon Rain](docs/screenshots/06_islamabad_monsoon_centaurus.png) |
 
-### Live Interactive Real OpenStreetMap City Map & A* GPS Navigation
+### Interactive Real OpenStreetMap Full City Map & A* GPS Navigation
 ![Islamabad Full OSM Map](docs/screenshots/07_islamabad_osm_full_map.png)
 
 ---
 
-## Download & Install Android APK
+## Download & Install Android APK (`v2.0.0`)
 
-1. Download the signed Android APK ([`pakistan-open-world.apk`](https://github.com/Hamid-Azeem/pakistan-open-world/releases/download/v1.0.0/pakistan-open-world.apk), ~52 MB) from the [**GitHub Releases**](https://github.com/Hamid-Azeem/pakistan-open-world/releases/tag/v1.0.0) page.
-2. Transfer the APK to your Android phone (Android 7.0+ / API 24+, supports both `arm64-v8a` and `armeabi-v7a`).
-3. On your Android device, tap the downloaded APK file. If prompted, allow **Install unknown apps** for your browser or file manager.
-4. Tap **Install**, then launch **Pakistan Open World** — no internet connection required!
+1. Download the signed Android APK ([`pakistan-open-world.apk`](https://github.com/Hamid-Azeem/pakistan-open-world/releases/download/v2.0.0/pakistan-open-world.apk)) from the [**GitHub Releases (`v2.0.0`)**](https://github.com/Hamid-Azeem/pakistan-open-world/releases/tag/v2.0.0) page.
+2. Open the APK on your Android device (**Android 7.0+ / API 24+**, supports both `arm64-v8a` and `armeabi-v7a`).
+3. Allow **Install unknown apps** if prompted, tap **Install**, and launch **Pakistan Open World** — 100% offline!
 
 ---
 
-## Implemented Features
+## What's Transformed in `v2.0.0`
 
-### 1. Two Real-World Pakistani Cities (OpenStreetMap Data)
-Both cities are built from **real OpenStreetMap road networks, parks, and POIs** via `tools/osm_pipeline.py` and streamed dynamically in `250m × 250m` spatial chunks (**only one city is ever loaded in memory at a time**):
-- **Karachi (کراچی)** — 6,496 OSM elements, 5,478 road nodes, 6,894 road edges, 222 streaming chunks, 3,314 buildings, 3,116 palm/neem trees, and the animated Arabian Sea:
-  - **Districts & Landmarks**: Clifton (Teen Talwar, Dolmen Waterfront Mall), DHA, Saddar (Empress Market Clock Tower), Gulshan-e-Iqbal, Bahadurabad (Char Minar), Shahrah-e-Faisal, Burns Road Food Street, Mazar-e-Quaid, Sea View Clifton Beach, and Port Grand Waterfront.
-- **Islamabad (اسلام آباد)** — 2,008 OSM elements, 2,411 road nodes, 3,089 road edges, 194 streaming chunks, 2,976 buildings, 6,113 pines & broadleaf trees, and the 3D Margalla Hills terrain ridge:
-  - **Sectors & Landmarks**: F-6 (Super Market), F-7 (Jinnah Super), F-8, F-10, F-11, Blue Area (Jinnah Avenue), G-9 (Karachi Company), G-10, G-11, Faisal Mosque, Daman-e-Koh (elevated Margalla Hills viewpoint), Pakistan Monument (Shakarparian Hill), The Centaurus Mall (3-tower skyline), and Constitution Avenue / Parliament House.
+### 1. Realistic PBR Open World & Walk-In 3D Interiors
+- **40 PBR Texture Maps** (`Albedo + Tangent-Space Normal + Roughness + Night Emissive`) across **6 Pakistani architectural facade families** (`Residential`, `Commercial`, `Bazaar`, `Islamabad`, `Saddar Colonial`, `Port Grand Industrial`), weathered asphalt with tar patches/cracks & wet-rain specular shine, and beveled interlocking tuff-tile sidewalks.
+- **Architectural & Street Realism**: Rooftop parapet rims, overhead Pakistani water tanks, suburban compound boundary walls, ground-floor shop awnings & signboards, arching 6-frond coastal palms, 3-lobe neem/banyan trees, 3-tier Margalla pines, overhead utility poles & sagging power cables, zebra crosswalks, and **movable `RigidBody3D` street props** (road cones, municipal bins, market crates).
+- **Real Walk-In 3D Interiors**: Physical enterable Pakistani restaurants, fashion boutiques, and showrooms with **animated swinging glass/wood doors**, warm interior lighting, marble terrazzo floors, shopkeepers behind counters, **sittable wooden chairs & park benches**, and automatic indoor low-pass acoustic muffling.
+- **Dynamic Atmosphere & 5 Graphics Presets**: ACES Filmic tonemapping + HDR bloom, drifting 3D cloud deck, wet-road Monsoon Rain physics, and **`Low / Medium / High / Ultra / Extreme`** presets with individual toggles for Shadows, Clouds, Bloom, Fog, MSAA (Off/2×/4×), and Render Resolution Scale.
 
-### 2. Two Playable Pakistani Characters (Live Switching & Outfits)
-- **Muqu (Male)** — Modern Pakistani casual style with 4 customizable outfits (*Karachi Street Casual*, *Classic Shalwar Kameez + Waistcoat*, *Margalla Smart Jacket*, *Green Team Jersey*).
-- **Cuto (Female)** — Culturally authentic modern Pakistani attire with flowing dupatta and 4 customizable outfits (*Modern Embroidered Kurti*, *Emerald Shalwar Kameez*, *F-7 Pastel Cardigan*, *Festive Coral & Gold*).
-- Full third-person smooth orbit camera, walking, sprinting, jumping, vehicle entry/exit, waving/interaction animations, and live **Muqu ⇄ Cuto** character switching.
+### 2. Advanced Suspension Vehicle Physics & 16 Pakistani Vehicles
+- **16 Mechanically Distinct Vehicles**: Suzuki Mehran, Alto, Cultus, Honda Civic, Toyota Corolla, Yaris, Honda City, Toyota Fortuner, Honda CD 70, Yamaha YBR 125, Auto-Rickshaw, Qingqi, Karachi W-11 Truck-Art Bus, Suzuki Bolan Delivery Van, **Pakistani Bedford Jingle Truck**, and **Rescue 1122 Emergency Ambulance** (flashing red/blue lightbar & 3D spatial siren).
+- **Real Physics**: Mass-weighted acceleration & realistic braking distances (`115 kg` bike → `7,600 kg` Bedford truck), lateral/longitudinal tire friction with wet-road rain slip & tire screech audio, spring-damper suspension heave/dive/squat/body roll (and inward motorcycle lean!), 4/5/6-speed automatic transmission with live RPM & shift audio, steerable front wheels, working brake lights & blinking amber turn indicators, animated swinging driver door, visual hood damage buckling & collision sparks, and physical prop knocking.
+- **Multi-Mode Camera System**: Cycle anytime (`CAM` button or `C`) across **3rd-Person Chase**, **Hood Cam**, **First-Person Interior Dashboard Cockpit** (with rotating 3D steering wheel, glowing gauges & muffled cabin acoustics!), plus **3rd-Person / 1st-Person** on foot with impact shake & dynamic FOV.
 
-### 3. 14 Recognizable Pakistani Vehicles & Traffic AI
-- **Cars & SUVs**: Suzuki Mehran, Suzuki Alto, Suzuki Cultus, Honda Civic, Toyota Corolla, Toyota Yaris, Honda City, Toyota Fortuner.
-- **Bikes, Rickshaws, Bus & Van**: Honda CD 70, Yamaha YBR 125, Auto-Rickshaw, Qingqi Rickshaw, Karachi W-11 Decorative Truck-Art Bus, and Suzuki Bolan Delivery Van.
-- Arcade-realistic driving physics, slope pitching up Daman-e-Koh, fuel system with low-fuel alerts, vehicle damage & smoke, night headlights, Pakistani vehicle horns (including iconic melodic bus horn & double-beep rickshaw horn!), and live OSM road-graph AI traffic obeying intersections & traffic lights.
+### 3. Articulated Animations, Intelligent NPCs & Traffic AI
+- **Articulated Muqu & Cuto**: Full elbow & knee humanoid joints, smooth idle → walk → sprint blending, turn banking, jump/landing squash, sitting on furniture, door-opening reach, steering animations, stumble reactions, and exact stride-synced footsteps.
+- **Intelligent Pakistani NPCs**: Personalities (`calm`, `hurried`, `friendly`, `cautious`), sidewalk walking with crosswalk vehicle-yield checks, organic **NPC-to-NPC Pakistani street conversations** in Roman Urdu / Urdu (`اردو`) / English, time-of-day crowd density, and horn/danger dodge reactions.
+- **Advanced Traffic AI**: OSM road-graph lane following, traffic signal compliance, pedestrian awareness, slow-vehicle overtaking, and Rescue 1122 emergency ambulance priority.
 
-### 4. Pakistani NPCs & Trilingual Dialogue
-- Autonomous Pakistani pedestrians walking sidewalks, pausing at shops, and dynamically reacting to vehicle horns and close passes.
-- Natural **Roman Urdu**, native **Urdu script (`اردو`)** with bundled `NotoSansArabic.ttf`, and **English** — switchable anytime:
-  - *"Assalam-o-Alaikum!"*, *"Bhai, kidhar jana hai?"*, *"Baji, aapko kahin jana hai?"*, *"Oye bhai, zara side pe!"*, *"Karachi ka traffic dekha hai?"*, *"Yaar, petrol khatam hone wala hai."*, *"Chalo bhai, jaldi karo!"* and dozens more city- and character-aware lines.
-
-### 5. Missions, Open-World Activities & PKR Economy
-- **12 Handcrafted City Missions** (Story, Checkpoint Races, Valet Parking Challenges, Landmark Exploration) + **Unlimited Dynamic Taxi Rides & Tez Food Deliveries**.
-- **Interactive Locations**: Restaurants & Quetta Chai Dhabas (buy Biryani, Bun Kabab, Chai, Karahi, Lassi), PSO Petrol Stations (refuel & repair), Malls/Boutiques (unlock & equip outfits), Pakistani Motors Showrooms (buy & drive all 14 vehicles), Parks, and 10 Hidden Heritage Stars per city.
-- **Navigation**: Live vector OSM Minimap, real-time **A* shortest-path GPS route**, glowing 3D sky waypoint beacons, and an interactive **Full City Map** with custom GPS waypoints and Fast Travel.
-
-### 6. Dynamic Atmosphere, Mobile Controls & Offline Persistence
-- 24-hour Day/Night cycle with automatic glowing night windows, streetlights, and headlights + Weather presets (*Clear*, *Haze*, *Monsoon Rain*, *Mist*).
-- Responsive multi-touch Android HUD (Virtual Analog Joystick, Steering Buttons or Joystick mode, Gas/Brake/Horn/Lights/Jump/Sprint/Interact/Enter Vehicle, touch-drag 360° camera).
-- 100% offline JSON save (`user://pakistan_open_world_save.json`) persisting active city, character, PKR balance, outfits, discovered landmarks, stars, missions, positions per city, and settings.
+### 4. True Multi-Touch Mobile Controls, Inventory & Spatial Audio
+- **Independent Multi-Touch Pointer Tracking**: Every finger ID is tracked independently (`InputEventScreenTouch` / `Drag`) — simultaneously walk/run + orbit camera + jump, or hold gas + steer + honk + orbit camera with zero input conflict or accidental button releases.
+- **Full Control Customization**: Left-Handed / Right-Handed layout toggle, Button Size Scale, Joystick & Camera Sensitivity, Haptic vibration feedback, safe-area notch margins, and an **interactive Drag-to-Reposition HUD Editor**.
+- **Spatial 3D Audio & Dynamic Gameplay**: 26 offline WAV tracks including 3D spatial ocean surf, bazaar chatter, urban construction, tire screech, diesel engines, and interior acoustic muffling; usable **Inventory Bag** (Biryani, Chai, Karahi, Emergency Fuel Can, Repair Kit); 12 city missions + unlimited Taxi & Tez Food Delivery jobs; and **Dynamic Random Open-World Street Events** (stranded motorists, street speed traps, urgent chai drops).
 
 ---
 
 ## Building from Source & CI/CD
 
-### Prerequisites
-- [Godot 4.4.1-stable](https://github.com/godotengine/godot/releases/tag/4.4.1-stable) + Godot 4.4.1 Android Export Templates
-- JDK 17+ / 21 (`keytool`) & Android SDK Build-Tools (`apksigner`, `aapt2`)
-- Python 3.10+ with `Pillow` (optional — only needed to regenerate OSM chunks, textures, or WAV audio)
-
-### Build Commands
 ```bash
-# 1. Import resources & run the automated headless verification test suite
 godot --headless --import --quit
 godot --headless -- --autotest
-
-# 2. Export signed Android APK
-godot --headless --export-release "Android" build/pakistan-open-world-v1.0.0.apk
-
-# 3. Verify APK signature, manifest permissions, ABIs, and bundled maps
-bash tools/verify_apk.sh build/pakistan-open-world-v1.0.0.apk
+godot --headless --export-release "Android" build/pakistan-open-world-v2.0.0.apk
+bash tools/verify_apk.sh build/pakistan-open-world-v2.0.0.apk
 ```
 
-### Automated GitHub Actions Build
-Every push to `main`, pull request, or `v*` tag automatically runs [`.github/workflows/build-android-apk.yml`](.github/workflows/build-android-apk.yml) to import resources, execute `--autotest`, export & sign the Android APK, verify it with `apksigner` and `aapt2`, and publish build artifacts / release APKs.
+Every push to `main` or `v*` tag automatically runs [`.github/workflows/build-android-apk.yml`](.github/workflows/build-android-apk.yml) to execute `--autotest`, build and sign the APK, verify with `apksigner` and `aapt2`, and publish release artifacts.
 
 ---
 
 ## Documentation
 - [Technical Architecture](docs/ARCHITECTURE.md)
-- [OSM Data & Asset Pipeline](docs/ASSET_PIPELINE.md)
+- [OSM Data & PBR Asset Pipeline](docs/ASSET_PIPELINE.md)
 - [Controls & Gameplay Guide](docs/GAMEPLAY_GUIDE.md)
 
----
-
-## Known Limitations
-- **Stylized Procedural 3D Art**: Characters, buildings, vehicles, and landmarks use stylized low-poly procedural geometry and procedural textures to stay lightweight (~50–65 MB APK), completely offline, and smooth on mid-range Android GPUs rather than photorealistic photogrammetry.
-- **Compressed Open-World Map Scale**: Real-world OpenStreetMap coordinates are scaled (`0.25×` Karachi, `0.30×` Islamabad) in the style of classic GTA maps so players can drive seamlessly between all major districts (e.g., Sea View → Mazar-e-Quaid → Gulshan-e-Iqbal, or F-11 → Blue Area → Daman-e-Koh) in a few minutes while preserving recognizable geography and real road layouts.
-- **Synthesized Audio & Text Dialogue**: Vehicle horns, engines, ambient cityscapes, and SFX are procedurally synthesized WAVs; NPC dialogues are delivered via floating 3D speech bubbles and trilingual interactive text modals rather than full voice-acted studio recordings.
-- **Device Testing**: The APK build, signature (`apksigner`), manifest/ABI metadata (`aapt2`), zero-internet offline verification, and headless/OpenGL3 3D runtime tests were verified in the automated Linux build environment; real-device thermal/touch tuning on physical Android handsets can be refined further based on community feedback.
-
----
-
 ## License & Attributions
-Released under the [MIT License](LICENSE).
-- Map data © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors (ODbL).
-- Fonts: `Noto Sans Arabic` (SIL OFL 1.1) and `DejaVu Sans`.
+MIT License. Map data © OpenStreetMap contributors (ODbL). Fonts: `Noto Sans Arabic` (SIL OFL 1.1) and `DejaVu Sans`.

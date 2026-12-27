@@ -1,18 +1,20 @@
 class_name DialogueShopUI
 extends CanvasLayer
-## Interactive Pakistani modals for:
-## 1. NPC Conversations (Roman Urdu / Urdu / English toggle + interactive replies)
-## 2. Restaurants & Chai Dhabas (Biryani, Karahi, Bun Kabab, Chai, Lassi)
-## 3. PSO Petrol Stations & Auto Repair
-## 4. Shopping Malls & Boutiques (Customizable outfits for Muqu & Cuto)
-## 5. Pakistani Vehicle Showrooms (Browse, unlock & spawn all 14 vehicles)
-## 6. Mission Journal + Instant Taxi & Food Delivery Job Launcher!
+## Interactive AAA Modals v2.0:
+## - NPC Conversations (Roman Urdu / Urdu / English + personality & replies)
+## - Pakistani Restaurants & Chai Dhabas (Eat now OR Pack into Inventory!)
+## - PSO Petrol Stations & Auto Care (Refuel, Repair, Buy Emergency Fuel Can / Repair Kit)
+## - Shopping Malls & Boutiques (Customizable Outfits for Muqu & Cuto)
+## - Pakistani Motors Showroom (All 16 Vehicles incl. Bedford Truck & Rescue 1122!)
+## - Player Inventory Bag (Consume food/chai or repair/refuel vehicle anywhere!)
+## - Mission Board + Taxi & Food Delivery Job Launcher!
 
 signal modal_closed()
 signal spawn_vehicle_requested(veh_id: String)
 signal mission_selected(mission: Dictionary)
 signal taxi_job_requested()
 signal delivery_job_requested()
+signal inventory_item_used(item_id: String)
 
 var _backdrop: ColorRect
 var _panel: PanelContainer
@@ -29,19 +31,15 @@ func _ready() -> void:
 
 	_backdrop = ColorRect.new()
 	_backdrop.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_backdrop.color = Color(0.01, 0.04, 0.03, 0.62)
+	_backdrop.color = Color(0.01, 0.04, 0.03, 0.66)
 	_backdrop.theme = Localization.ui_theme
 	add_child(_backdrop)
 
 	_panel = PanelContainer.new()
-	_panel.anchor_left = 0.5
-	_panel.anchor_right = 0.5
-	_panel.anchor_top = 0.5
-	_panel.anchor_bottom = 0.5
-	_panel.offset_left = -330
-	_panel.offset_right = 330
-	_panel.offset_top = -235
-	_panel.offset_bottom = 235
+	_panel.anchor_left = 0.5; _panel.anchor_right = 0.5
+	_panel.anchor_top = 0.5; _panel.anchor_bottom = 0.5
+	_panel.offset_left = -350; _panel.offset_right = 350
+	_panel.offset_top = -245; _panel.offset_bottom = 245
 	_backdrop.add_child(_panel)
 
 	var main_vb := VBoxContainer.new()
@@ -103,11 +101,45 @@ func close_modal() -> void:
 	modal_closed.emit()
 
 
+func open_inventory() -> void:
+	var cname := "Muqu" if GameState.current_character == "muqu" else "Cuto"
+	_clear_modal("%s's Inventory Bag" % cname, "PKR Balance: Rs. %d • Health: %d%% • Stamina: %d%%" % [GameState.money_pkr, int(GameState.health), int(GameState.stamina)])
+	var any_items := false
+	for item_id in GameState.INVENTORY_META:
+		var qty := int(GameState.inventory.get(item_id, 0))
+		if qty <= 0:
+			continue
+		any_items = true
+		var meta: Dictionary = GameState.INVENTORY_META[item_id]
+		var row := HBoxContainer.new()
+		_content_box.add_child(row)
+		var lbl := Label.new()
+		lbl.text = "%s (x%d)\n%s" % [str(meta["name"]), qty, str(meta["desc"])]
+		lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		lbl.add_theme_font_size_override("font_size", 14)
+		row.add_child(lbl)
+		var b := Button.new()
+		b.text = "Use"
+		var iid: String = str(item_id)
+		b.pressed.connect(func():
+			inventory_item_used.emit(iid)
+			open_inventory()
+		)
+		row.add_child(b)
+
+	if not any_items:
+		var empty := Label.new()
+		empty.text = "Your bag is empty! Visit Pakistani restaurants or PSO petrol pumps to stock up on Biryani, Chai, Fuel Cans, and Repair Kits."
+		empty.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_content_box.add_child(empty)
+
+
 func open_npc_dialogue(npc_info: Dictionary) -> void:
 	_current_npc_data = npc_info
 	var npc_name := str(npc_info.get("name", "Local"))
 	var role := str(npc_info.get("role", "civilian")).capitalize()
-	_clear_modal(npc_name, "Pakistani Local • %s • Language: %s" % [role, GameState.settings["language"]])
+	var pers := str(npc_info.get("personality", "friendly")).capitalize()
+	_clear_modal(npc_name, "Pakistani Local • %s (%s) • Lang: %s" % [role, pers, GameState.settings["language"]])
 
 	var raw: Dictionary = npc_info.get("raw", {})
 	var quote := Label.new()
@@ -117,7 +149,6 @@ func open_npc_dialogue(npc_info: Dictionary) -> void:
 	quote.add_theme_color_override("font_color", Color(1.0, 0.98, 0.90))
 	_content_box.add_child(quote)
 
-	# Show secondary script preview so players enjoy both Roman Urdu & Urdu script!
 	if raw.has("urdu") and str(GameState.settings["language"]) != "urdu":
 		var u_lbl := Label.new()
 		u_lbl.text = str(raw["urdu"])
@@ -126,7 +157,6 @@ func open_npc_dialogue(npc_info: Dictionary) -> void:
 		u_lbl.add_theme_color_override("font_color", Color(0.74, 0.95, 0.80))
 		_content_box.add_child(u_lbl)
 
-	# Interactive Pakistani player reply options!
 	var b1 := Button.new()
 	b1.text = "Walaikum Assalam! Shehar ka kya haal hai? (Ask Local Tip)"
 	b1.pressed.connect(func():
@@ -138,10 +168,7 @@ func open_npc_dialogue(npc_info: Dictionary) -> void:
 
 	var b2 := Button.new()
 	b2.text = "Kahin jana hai? Main drop kar doon? (Start Taxi Ride)"
-	b2.pressed.connect(func():
-		close_modal()
-		taxi_job_requested.emit()
-	)
+	b2.pressed.connect(func(): close_modal(); taxi_job_requested.emit())
 	_content_box.add_child(b2)
 
 	var b_lang := Button.new()
@@ -155,47 +182,50 @@ func open_npc_dialogue(npc_info: Dictionary) -> void:
 	_footer_box.add_child(b_lang)
 
 	var b_bye := Button.new()
-	b_bye.text = "Allah Hafiz (Leave)"
+	b_bye.text = "Allah Hafiz"
 	b_bye.pressed.connect(close_modal)
 	_footer_box.add_child(b_bye)
 
 
 func open_restaurant(act: Dictionary) -> void:
-	_clear_modal(str(act.get("name", "Pakistani Dhaba")), "Khush Amdeed! Eat Pakistani food to restore Health & Stamina • Balance: Rs. %d" % GameState.money_pkr)
-	var menu := [
-		["Special Karachi Chicken Biryani", 250, 45.0, 50.0, "Garama garam sindhi biryani with raita!"],
-		["Quetta Doodh Patti Chai & Paratha", 120, 22.0, 45.0, "Kadak Pakistani chai boosts stamina!"],
-		["Burns Road Bun Kabab & Chutney", 150, 28.0, 30.0, "Crispy street-style bun kabab!"],
-		["Peshawari Mutton Karahi & Naan", 480, 100.0, 100.0, "Full feast — 100% Health & Stamina!"],
-		["Thandi Meethi Lassi", 100, 18.0, 35.0, "Refreshing chilled lassi!"],
-	]
-	for item in menu:
+	_clear_modal(str(act.get("name", "Pakistani Dhaba")), "Khush Amdeed! Eat here OR Pack into Bag • Balance: Rs. %d" % GameState.money_pkr)
+	for iid in ["biryani", "quetta_chai", "bun_kabab", "karahi", "lassi"]:
+		var meta: Dictionary = GameState.INVENTORY_META[iid]
+		var pr := int(meta["price"])
 		var row := HBoxContainer.new()
 		_content_box.add_child(row)
 		var l := Label.new()
-		l.text = "%s\n%s" % [item[0], item[4]]
+		l.text = "%s — Rs.%d\n%s" % [str(meta["name"]), pr, str(meta["desc"])]
 		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		l.add_theme_font_size_override("font_size", 14)
+		l.add_theme_font_size_override("font_size", 13)
 		row.add_child(l)
-		var b := Button.new()
-		b.text = "Buy Rs.%d" % int(item[1])
-		b.pressed.connect(func():
-			if GameState.spend_money(int(item[1])):
-				GameState.modify_health(float(item[2]))
-				GameState.modify_stamina(float(item[3]))
+		var b_eat := Button.new()
+		b_eat.text = "Eat Now"
+		var item_key: String = str(iid)
+		b_eat.pressed.connect(func():
+			if GameState.spend_money(pr):
+				GameState.modify_health(float(meta["hp"]))
+				GameState.modify_stamina(float(meta["stam"]))
 				GameState.stats["meals_eaten"] = int(GameState.stats.get("meals_eaten", 0)) + 1
-				GameState.show_toast("Mazaydaar!", "Enjoyed %s!" % str(item[0]), Color(0.28, 0.90, 0.46))
+				GameState.show_toast("Mazaydaar!", "Enjoyed %s!" % str(meta["name"]), Color(0.28, 0.90, 0.46))
 				GameState.save_game()
 				open_restaurant(act)
 		)
-		row.add_child(b)
+		row.add_child(b_eat)
+		var b_pack := Button.new()
+		b_pack.text = "Pack"
+		b_pack.pressed.connect(func():
+			if GameState.spend_money(pr):
+				GameState.add_inventory_item(item_key, 1)
+				GameState.show_toast("Packed in Bag!", "%s added to Inventory" % str(meta["name"]), Color(0.32, 0.86, 0.96))
+				GameState.save_game()
+				open_restaurant(act)
+		)
+		row.add_child(b_pack)
 
 	var deliv := Button.new()
-	deliv.text = "Take Food Delivery Job (+Rs. 950)"
-	deliv.pressed.connect(func():
-		close_modal()
-		delivery_job_requested.emit()
-	)
+	deliv.text = "Take Tez Food Delivery Job (+Rs. 950)"
+	deliv.pressed.connect(func(): close_modal(); delivery_job_requested.emit())
 	_footer_box.add_child(deliv)
 
 
@@ -205,14 +235,9 @@ func open_petrol_station(act: Dictionary, vehicle: VehicleController) -> void:
 		sub += " • %s (Fuel: %d%% | HP: %d%%)" % [vehicle.get_display_name(), int(vehicle.fuel), int(vehicle.vehicle_health)]
 	_clear_modal(str(act.get("name", "Petrol Station")), sub)
 
-	if vehicle == null:
-		var info := Label.new()
-		info.text = "Drive or park any vehicle near this petrol station to refuel or repair it!"
-		info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		_content_box.add_child(info)
-	else:
+	if vehicle != null:
 		var b_full := Button.new()
-		b_full.text = "Full Tank Petrol Refuel — Rs. 300"
+		b_full.text = "⛽ Full Tank Petrol Refuel — Rs. 300"
 		b_full.pressed.connect(func():
 			if GameState.spend_money(300):
 				vehicle.refuel_full()
@@ -224,15 +249,35 @@ func open_petrol_station(act: Dictionary, vehicle: VehicleController) -> void:
 		_content_box.add_child(b_full)
 
 		var b_rep := Button.new()
-		b_rep.text = "Complete Mechanic Repair & Tune-up — Rs. 400"
+		b_rep.text = "🔧 Complete Mechanic Repair & Dent Fix — Rs. 400"
 		b_rep.pressed.connect(func():
 			if GameState.spend_money(400):
 				vehicle.repair_full()
-				GameState.show_toast("Vehicle Repaired!", "%s looks brand new!" % vehicle.get_display_name(), Color(0.26, 0.86, 0.98))
+				GameState.show_toast("Vehicle Repaired!", "%s restored to 100%%!" % vehicle.get_display_name(), Color(0.26, 0.86, 0.98))
 				GameState.save_game()
 				open_petrol_station(act, vehicle)
 		)
 		_content_box.add_child(b_rep)
+
+	var b_can := Button.new()
+	b_can.text = "🛢 Buy Emergency Petrol Can (for Bag) — Rs. 320"
+	b_can.pressed.connect(func():
+		if GameState.spend_money(320):
+			GameState.add_inventory_item("fuel_can", 1)
+			GameState.show_toast("Item Purchased", "Emergency Petrol Can added to Inventory!", Color(0.32, 0.90, 0.56))
+			open_petrol_station(act, vehicle)
+	)
+	_content_box.add_child(b_can)
+
+	var b_kit := Button.new()
+	b_kit.text = "🧰 Buy Mechanic Repair Kit (for Bag) — Rs. 450"
+	b_kit.pressed.connect(func():
+		if GameState.spend_money(450):
+			GameState.add_inventory_item("repair_kit", 1)
+			GameState.show_toast("Item Purchased", "Mechanic Repair Kit added to Inventory!", Color(0.32, 0.90, 0.56))
+			open_petrol_station(act, vehicle)
+	)
+	_content_box.add_child(b_kit)
 
 
 func open_boutique(act: Dictionary) -> void:
@@ -253,8 +298,7 @@ func open_boutique(act: Dictionary) -> void:
 		row.add_child(l)
 		var b := Button.new()
 		if eq == oid:
-			b.text = "Wearing"
-			b.disabled = true
+			b.text = "Wearing"; b.disabled = true
 		elif unlocked:
 			b.text = "Wear"
 			b.pressed.connect(func():
@@ -274,7 +318,7 @@ func open_boutique(act: Dictionary) -> void:
 
 
 func open_showroom(act: Dictionary) -> void:
-	_clear_modal(str(act.get("name", "Pakistani Motors Showroom")), "Select or unlock any of the 14 Pakistani vehicles • Balance: Rs. %d" % GameState.money_pkr)
+	_clear_modal(str(act.get("name", "Pakistani Motors Showroom")), "All 16 Mechanically Distinct Pakistani Vehicles • Balance: Rs. %d" % GameState.money_pkr)
 	for vid in VehicleCatalog.ORDERED_IDS:
 		var sp := VehicleCatalog.get_spec(vid)
 		var owned := GameState.vehicles_unlocked.has(vid) or int(sp["price"]) == 0
@@ -282,17 +326,14 @@ func open_showroom(act: Dictionary) -> void:
 		_content_box.add_child(row)
 		var l := Label.new()
 		var kmh := int(float(sp["top_speed"]) * 3.6)
-		l.text = "%s (%s) — Top %d km/h" % [str(sp["name"]), str(sp["urdu"]), kmh]
+		l.text = "%s (%s)\n%d km/h • %d-Speed • %d kg" % [str(sp["name"]), str(sp["urdu"]), kmh, int(sp["gears"]), int(sp["mass"])]
 		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		l.add_theme_font_size_override("font_size", 14)
+		l.add_theme_font_size_override("font_size", 13)
 		row.add_child(l)
 		var b := Button.new()
 		if owned:
 			b.text = "Drive Now"
-			b.pressed.connect(func():
-				close_modal()
-				spawn_vehicle_requested.emit(vid)
-			)
+			b.pressed.connect(func(): close_modal(); spawn_vehicle_requested.emit(vid))
 		else:
 			var pr := int(sp["price"])
 			b.text = "Buy Rs.%d" % pr
@@ -309,9 +350,8 @@ func open_mission_board(city_id: String, active_id: String) -> void:
 	var cname := "Karachi" if city_id == "karachi" else "Islamabad"
 	var found_lm: int = GameState.discovered_landmarks.get(city_id, []).size()
 	var found_st: int = GameState.collected_stars.get(city_id, []).size()
-	_clear_modal("%s Mission Board" % cname, "Landmarks: %d/10 • Hidden Stars: %d/10 • Completed: %d" % [found_lm, found_st, GameState.completed_missions.size()])
+	_clear_modal("%s Mission Board" % cname, "Landmarks: %d/10 • Heritage Stars: %d/10 • Completed: %d" % [found_lm, found_st, GameState.completed_missions.size()])
 
-	# Instant On-Demand Side Jobs!
 	var jobs_row := HBoxContainer.new()
 	jobs_row.add_theme_constant_override("separation", 10)
 	_content_box.add_child(jobs_row)
@@ -343,7 +383,7 @@ func open_mission_board(city_id: String, active_id: String) -> void:
 
 		var tl := Label.new()
 		tl.text = "[%s] %s — Rs. %d %s" % [str(m["category"]), str(m["title"]), int(m["reward_pkr"]), "✓ DONE" if done else ("(ACTIVE)" if is_act else "")]
-		tl.add_theme_font_size_override("font_size", 15)
+		tl.add_theme_font_size_override("font_size", 14)
 		tl.add_theme_color_override("font_color", Color(0.36, 0.94, 0.56) if done else Color(1.0, 0.88, 0.36))
 		vb.add_child(tl)
 
@@ -357,8 +397,5 @@ func open_mission_board(city_id: String, active_id: String) -> void:
 		sb.text = "Replay" if done else ("Active" if is_act else "Start")
 		sb.disabled = is_act
 		var m_copy: Dictionary = m
-		sb.pressed.connect(func():
-			close_modal()
-			mission_selected.emit(m_copy)
-		)
+		sb.pressed.connect(func(): close_modal(); mission_selected.emit(m_copy))
 		hb.add_child(sb)

@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dtppvh2w606or"
-path="res://.godot/imported/03_karachi_mazar_e_quaid_driving.png-29475396a87ec8527ba48f8c256d2672.ctex"
+uid="uid://civ6vfol5h884"
+path="res://.godot/imported/facade_islamabad_rough.png-d7322683f0eb6b2c6151ffcd4f35563c.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://docs/screenshots/03_karachi_mazar_e_quaid_driving.png"
-dest_files=["res://.godot/imported/03_karachi_mazar_e_quaid_driving.png-29475396a87ec8527ba48f8c256d2672.ctex"]
+source_file="res://assets/textures/facade_islamabad_rough.png"
+dest_files=["res://.godot/imported/facade_islamabad_rough.png-d7322683f0eb6b2c6151ffcd4f35563c.ctex"]
 
 [params]
 

@@ -9,28 +9,27 @@ var city_manager: CityManager
 var vehicles: Array[VehicleController] = []
 var _spawn_timer: float = 0.0
 var _is_night: bool = false
+var _road_wetness: float = 0.0
 
 
 func setup_for_city(p_city_manager: CityManager, spawn_pos: Vector3) -> void:
 	clear_all()
 	city_manager = p_city_manager
 
-	# Spawn a curated starter fleet of iconic Pakistani vehicles right near the player
-	# so you can immediately drive a Mehran, Corolla, CD 70, Rickshaw, or Bus!
 	var starter_fleet := [
 		["toyota_corolla", Vector3(10.0, 0.0, 6.0), 0.2],
 		["suzuki_mehran", Vector3(-12.0, 0.0, 8.0), -0.4],
 		["rickshaw", Vector3(14.0, 0.0, -8.0), 1.2],
 		["honda_cd70", Vector3(-9.0, 0.0, -6.0), 0.8],
-		["toyota_fortuner" if city_manager.city_id == "islamabad" else "pakistani_bus", Vector3(24.0, 0.0, 14.0), 0.0],
+		["bedford_truck" if city_manager.city_id == "karachi" else "toyota_fortuner", Vector3(24.0, 0.0, 14.0), 0.0],
+		["rescue_ambulance", Vector3(-22.0, 0.0, -14.0), 0.5],
 	]
 	for item in starter_fleet:
 		var pos := spawn_pos + (item[1] as Vector3)
 		pos.y = city_manager.get_terrain_height(pos.x, pos.z) + 0.12
 		spawn_vehicle(str(item[0]), pos, float(item[2]), false)
 
-	# Immediately populate nearby OSM roads with living AI traffic!
-	var initial_count := 16 if city_manager.city_id == "karachi" else 12
+	var initial_count := 18 if city_manager.city_id == "karachi" else 14
 	for _i in range(initial_count):
 		_try_spawn_ai_vehicle(spawn_pos, 35.0, 210.0)
 
@@ -49,6 +48,7 @@ func spawn_vehicle(veh_id: String, pos: Vector3, yaw: float = 0.0, is_ai: bool =
 	v.global_position = pos
 	v.rotation.y = yaw
 	v.sync_night_lights(_is_night)
+	v.road_wetness = _road_wetness
 	v.horn_honked.connect(_on_vehicle_horn)
 	vehicles.append(v)
 	return v
@@ -63,6 +63,13 @@ func set_night_state(is_night: bool) -> void:
 	for v in vehicles:
 		if is_instance_valid(v):
 			v.sync_night_lights(is_night)
+
+
+func set_road_wetness(wet: float) -> void:
+	_road_wetness = wet
+	for v in vehicles:
+		if is_instance_valid(v):
+			v.road_wetness = wet
 
 
 func update_traffic(delta: float, player_pos: Vector3) -> void:

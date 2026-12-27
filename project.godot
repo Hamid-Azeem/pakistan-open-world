@@ -7,7 +7,7 @@ config_version=5
 
 config/name="Pakistan Open World"
 config/description="Offline 3D Open-World Action & Exploration Game set in Karachi and Islamabad, Pakistan."
-config/version="1.0.0"
+config/version="2.0.0"
 run/main_scene="res://scenes/main/MainMenu.tscn"
 config/features=PackedStringArray("4.4", "GL Compatibility")
 boot_splash/bg_color=Color(0.0392157, 0.145098, 0.0980392, 1)

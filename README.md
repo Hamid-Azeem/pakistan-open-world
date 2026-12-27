@@ -27,7 +27,7 @@
 
 ## Download & Install Android APK
 
-1. Download the signed Android APK (`pakistan-open-world-v1.0.0.apk`) from the [**GitHub Releases**](../../releases/latest) page.
+1. Download the signed Android APK ([`pakistan-open-world.apk`](https://github.com/Hamid-Azeem/pakistan-open-world/releases/download/v1.0.0/pakistan-open-world.apk), ~52 MB) from the [**GitHub Releases**](https://github.com/Hamid-Azeem/pakistan-open-world/releases/tag/v1.0.0) page.
 2. Transfer the APK to your Android phone (Android 7.0+ / API 24+, supports both `arm64-v8a` and `armeabi-v7a`).
 3. On your Android device, tap the downloaded APK file. If prompted, allow **Install unknown apps** for your browser or file manager.
 4. Tap **Install**, then launch **Pakistan Open World** — no internet connection required!
